@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+cg-log.py - CG error log writer, single place only: central.db cg_errors. (CG 1.1)
+
+Language: English only (code, comments, logs).
+Chat with the owner is Malay, code is English - for GitHub / DockerHub.
+
+Rules:
+    1. Print for user to see + carbon-copy to DB. If DB is down, print only.
+    2. Single place only: central.db, table cg_errors. No jsonl, no second file.
+    3. Every function has try/except. log_error must NEVER crash its caller.
+    4. One config file only: config/cg-config.yaml. No hardcode.
+    5. DO NOT hardcode absolute mounts in PY. Use ROOT + relative paths.
+    6. DO NOT create a new DB. If DB is missing / 0-byte, return None, print only.
+
+NOTE: Tools in this repo carry their own local log_error() copy on purpose,
+because tools/ is not mounted inside the container. This file is the
+canonical implementation for direct CLI use and for any caller that CAN
+import it. Keep both copies in sync.
+"""
+import argparse
+import sqlite3
+import time
+import traceback
+from pathlib import Path
+
+# Paths - resolve ROOT as folder containing config/cg-config.yaml
+_p = Path(__file__).resolve().parent
+while _p != _p.parent and not (_p / "config" / "cg-config.yaml").exists():
+    _p = _p.parent
+ROOT = _p
+DB_DIR = ROOT / "db"
+CONFIG_FILE = ROOT / "config" / "cg-config.yaml"
+
+# Config - single YAML
+try:
+    import yaml as _yaml
+    _CFG_PATH = CONFIG_FILE
+    CG_CFG = _yaml.safe_load(_CFG_PATH.read_text()) or {} if _CFG_PATH.exists() else {}
+except Exception:
+    CG_CFG = {}
+    _CFG_PATH = None
+
+def _resolve_db():
+    """Return live central.db path. code/central.db is LAST - it is a backup, not live DB."""
+    try:
+        candidates = []
+        cfg_db = CG_CFG.get("storage", {}).get("db_path", "")
+        if cfg_db:
+            p = Path(cfg_db)
+            if p.is_absolute():
+                p = DB_DIR / p.name
+            else:
+                p = ROOT / p
+            candidates.append(p)
+        candidates.append(DB_DIR / "central.db")
+        candidates.append(ROOT / "code" / "central.db")
+        for cand in candidates:
+            try:
+                if cand.exists() and cand.stat().st_size > 0:
+                    return cand
+            except Exception:
+                continue
+        return None
+    except Exception:
+        return None
+
+DB = _resolve_db()
+
+def _db_ok(_db):
+    try:
+        return _db is not None and _db.exists() and _db.stat().st_size > 0
+    except Exception:
+        return False
+
+def ensure_db():
+    """Return open connection, or None if DB missing / 0-byte. Never create a new DB."""
+    global DB
+    try:
+        if DB is None:
+            DB = _resolve_db()
+        if not _db_ok(DB):
+            return None
+        c = sqlite3.connect(str(DB), timeout=int(CG_CFG.get("db", {}).get("timeout_sec", 10)))
+        try:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS cg_errors"
+                "(id INTEGER PRIMARY KEY AUTOINCREMENT, time REAL, tool TEXT, std TEXT, "
+                "level TEXT, message TEXT, status TEXT DEFAULT 'OPEN')"
+            )
+            c.commit()
+        except Exception:
+            pass
+        return c
+    except Exception:
+        return None
+
+def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
+    """Carbon-copy: print for user + write DB. If DB is down, print only. Never crash caller."""
+    row = {"time": time.time(), "tool": tool, "std": std, "level": level, "message": message, "status": status}
+    try:
+        c = ensure_db()
+        if c is None:
+            print(f"[CG-LOG] DB missing/0-byte, NOT creating new file: {message[:120]}", flush=True)
+            return row
+        try:
+            c.execute(
+                "INSERT INTO cg_errors(time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
+                (row["time"], tool, std, level, message, status),
+            )
+            c.commit()
+        finally:
+            try:
+                c.close()
+            except Exception:
+                pass
+    except Exception as e2:
+        print(f"[CG-LOG] DB WRITE FAILED, no fallback file: {e2} | row={row} | {traceback.format_exc()[:500]}", flush=True)
+    return row
+
+def log_info(tool, std="", message=""):
+    """INFO-level wrapper. Never crash caller."""
+    try:
+        return log_error(tool, std, "INFO", message, "INFO")
+    except Exception:
+        return {"time": time.time(), "tool": tool, "std": std, "level": "INFO", "message": message, "status": "INFO"}
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tool", required=True)
+    ap.add_argument("--std", default="")
+    ap.add_argument("--level", default="ERROR")
+    ap.add_argument("--msg", required=True)
+    ap.add_argument("--status", default="OPEN")
+    a = ap.parse_args()
+    print(f"[{a.tool}] {a.level}: {a.msg}", flush=True)
+    log_error(a.tool, a.std, a.level, a.msg, a.status)

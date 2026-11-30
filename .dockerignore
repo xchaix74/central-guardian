@@ -1,0 +1,31 @@
+# Central Guardian 2.0.0 - Docker build context
+# Pool is NOT in image. Pool lives outside, mounted via symlink / bind.
+.git
+.github
+backups/
+cg-cache/
+pool/
+db/
+*.db
+*.sqlite
+*.jsonl
+*.zip
+*.tar.gz
+*.bak
+*.bak-*
+**/*.bak*
+__pycache__/
+*.pyc
+*.pyo
+.env
+Dockerfile.bak
+Dockerfile.new
+brutal-*.py
+test-cg110-normal.py
+/cg-config.yaml
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+logs/

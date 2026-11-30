@@ -1,0 +1,85 @@
+# CG config v2.0.0 merged - SATU fail saja
+# Pool baru + bahagian lama yang masih dipakai fetch / api
+cg:
+  version: "2.0.0"
+  name: "central-guardian"
+
+http:
+  host: "0.0.0.0"
+  port: 8440
+  workers: 1
+
+pool:
+  pool_dir: "pool"
+  piece_size_auto: true
+  piece_target_count: 256
+  piece_min_mb: 1
+  piece_max_mb: 16
+  min_file_size_for_piece_resume_mb: 10
+  piece_damage_percent: 20
+  checksum_type_for_filename: "sha1"
+  checksum_type_for_pieces: "sha256"
+  max_total_gb: 200
+
+guardian:
+  enabled: true
+  log_file: "logs/cg-errors.jsonl"
+
+custodian:
+  enabled: true
+  run_all_in_one: true
+  check_all_files: true
+
+fetch:
+  workers: 2
+  timeout_per_wheel: 300
+  dedup: true
+  retry: 3
+  backoff_seconds: [1, 2, 4]
+  use_range: true
+
+await:
+  interval_sec: 5
+  max_wait_sec: 600
+
+storage:
+  data_dir: "db"
+  db_path: "db/central.db"
+  wheels_dir: '../cg-cache/pool'
+  pip_cache_dir: "db/pip-cache"
+  hf_cache_dir: "db/hf-cache"
+  cap_gb: 200
+  blocked_file: "BLOCKED"
+
+db:
+  timeout_sec: 10
+  errors_table: "cg_errors"
+
+logging:
+  carbon_copy: true
+  log_file_fallback: false
+  log_file: "logs/cg-errors.jsonl"
+
+backup:
+  keep: ["db/central.db", "code/", "tools/", "config/cg-config.yaml", "docs/STRUCTURE.md"]
+  exclude: ["db/wheels/", "db/pip-cache/", "db/hf-cache/", "db/models/"]
+
+# Picked up from code/central.yaml before code/ deleted 2026-11-27
+# warn + action + extra folders + scan cron + shared models
+custodian_warn:
+  warn_at_gb: 180
+  action_on_exceed: block_downloads
+
+folders_extra:
+  apt_cache: db/apt-cache
+  datasets: db/datasets
+  quarantine: db/quarantine
+
+scan:
+  cron: "0 3 * * 0"
+
+shared_models:
+  whisper_medium_size: 13G
+  whisper_medium_used_by: [melo, dia2, whisper, cikgusayang]
+  xtts_v2_size: 2G
+  xtts_v2_used_by: [xtts, cikgusayang]

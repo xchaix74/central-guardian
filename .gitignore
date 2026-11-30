@@ -1,0 +1,93 @@
+# === CG CLEAN PUSH: only sourcecode + image ===
+
+# Secrets - NEVER push
+.cg-token
+.cg-token.*
+*.key
+*.pem
+*.secret
+.env
+.health
+
+# Local backups / history - NEVER push
+backups/
+*.bak
+*.old
+*.before-ai-*.bak
+*.before-english-*.bak
+prompts.before-english-20261129.bak/
+code-backups-20261125/
+code-bak-20261126/
+
+# Runtime / cache / DB / logs - NEVER push
+logs/
+db/
+*.db
+*.sqlite
+*.log
+*.jsonl
+pool/
+.cg-build-wheels/
+.wheels/
+*.whl
+*.tar.gz
+*.pieces
+*.zip
+
+# Tests with binaries - NEVER push
+test/
+
+# Python / OS
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+node_modules/
+
+# Personal / handover - NOT sourcecode
+HANDOVER-AI-BAKED-PROXY.md
+HANDOVER-*.md
+
+# Keep - sourcecode + image only (these are NOT ignored)
+!README.md
+!LICENSE
+!SECURITY.md
+!CHANGELOG.md
+!Dockerfile
+!docker-compose.yml
+!config.yaml
+!config/cg-config.yaml
+!docs/
+!prompts/
+!templates/
+!tools/
+!web/
+!scripts/
+!.github/
+!.gitignore
+
+# === Personal notes - NEVER push to GitHub ===
+# Only product docs are pushed: root README.md, CHANGELOG.md, LICENSE, SECURITY.md
+# WHAT-IS-CG files are product docs, they are KEPT.
+docs/NOTA-*.md
+docs/CG-NOTES-*.md
+docs/CG-STATUS-*.md
+docs/CG-*.md
+docs/STD-*.md
+docs/CASE-*.md
+docs/PLAN-*.md
+docs/RFC-*.md
+docs/HANDOVER-*.md
+docs/*.bak
+docs/*.bak-*
+docs/CHANGELOG.md
+docs/LICENSE
+docs/README.md
+docs/SECURITY.md
+docs/NOTA-DEVSH-GENERIC.md
+docs/NOTA-STD02-CG.md
+docs/FIRST-TIME-CG.md
+docs/en/

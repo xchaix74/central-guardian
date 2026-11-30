@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central Guardian — Dashboard</title>
+<style>
+body{margin:0;background:#0f1115;color:#e8eaf0;font-family:system-ui,Arial,sans-serif}
+header{padding:16px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #222;gap:12px;flex-wrap:wrap}
+header b{font-size:20px} header b i{color:#2ecc71;font-style:normal}
+.wrap{max-width:1080px;margin:0 auto;padding:20px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button{padding:10px 16px;border-radius:8px;border:1px solid #2a2e3a;background:#181b22;color:#e8eaf0;cursor:pointer;font-weight:600}
+.tabs button.active{background:#2ecc71;color:#000;border-color:#2ecc71}
+.tab{display:none}.tab.active{display:block}
+.status{padding:16px;border-radius:12px;background:#1a2a1e;border:1px solid #2ecc71}
+.status.bad{background:#2a1a1a;border-color:#e74c3c}
+.status.warn{background:#2a241a;border-color:#f1c40f}
+.status h2{margin:0 0 6px;font-size:20px}
+.status p{margin:4px 0;color:#c8ccd6}
+.grid-top{display:grid;grid-template-columns:280px 1fr;gap:12px;margin-bottom:16px}
+@media(max-width:700px){.grid-top{grid-template-columns:1fr}}
+.gauge-card{background:#181b22;border:1px solid #2a2e3a;border-radius:12px;padding:16px;text-align:center}
+.gauge-card h3{margin:0 0 8px;font-size:16px}
+.gauge-svg{width:180px;height:180px}
+.db-card{background:#181b22;border:1px solid #2a2e3a;border-radius:12px;padding:16px}
+.db-card h3{margin:0 0 10px;font-size:16px}
+.db-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #222;font-size:14px}
+.db-row:last-child{border-bottom:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
+.card{background:#181b22;border:1px solid #2a2e3a;border-radius:12px;padding:14px}
+.card b{font-size:15px}.card p{margin:6px 0;color:#aeb4c2;font-size:13px}.card .ok{color:#2ecc71}.card .bad{color:#e74c3c}
+.bars{margin-top:16px;background:#181b22;border:1px solid #2a2e3a;border-radius:12px;padding:16px}
+.bar-row{margin:10px 0}
+.bar-label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;color:#c8ccd6}
+.bar-track{height:18px;background:#0f1115;border-radius:9px;overflow:hidden;border:1px solid #2a2e3a}
+.bar-fill{height:100%;background:#2ecc71;border-radius:9px;transition:width .3s}
+.bar-fill.warn{background:#f1c40f}.bar-fill.bad{background:#e74c3c}
+.actions{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{padding:10px 16px;border-radius:8px;border:0;cursor:pointer;font-weight:600}
+.primary{background:#2ecc71;color:#000}.secondary{background:#2a2e3a;color:#fff}.danger{background:#e74c3c;color:#fff}
+input,textarea,select{flex:1;min-width:220px;padding:11px;border-radius:8px;border:1px solid #2a2e3a;background:#181b22;color:#fff;font-family:inherit}
+input.token-input{flex:0 1 220px;min-width:180px}
+label.check{display:flex;align-items:center;gap:8px;font-size:14px;color:#c8ccd6;cursor:pointer}
+label.check input{flex:none;min-width:0;width:18px;height:18px;accent-color:#2ecc71}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+td,th{text-align:left;padding:10px;border-bottom:1px solid #222;vertical-align:top}
+.muted{color:#9aa0ad;font-size:13px}
+.err{background:#2a1a1a;border:1px solid #e74c3c;border-radius:12px;padding:14px;margin-top:10px}
+.pill{padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700}
+.pill.ok{background:#1a2a1e;color:#2ecc71}.pill.bad{background:#2a1a1a;color:#e74c3c}.pill.warn{background:#2a241a;color:#f1c40f}.pill.info{background:#1a2233;color:#5dade2}
+code{background:#222;padding:2px 6px;border-radius:4px;font-size:13px}
+</style></head>
+<body>
+<header><b>central-<i>guardian</i></b><span id="conn">● Connecting…</span></header>
+<div class="wrap">
+  <div class="tabs">
+    <button class="active" data-tab="overview" onclick="showTab('overview',this)">Overview</button>
+    <button data-tab="queue" onclick="showTab('queue',this)">Queue</button>
+    <button data-tab="janitor" onclick="showTab('janitor',this)">Janitor</button>
+    <button data-tab="health" onclick="showTab('health',this)">Health &amp; Backup</button>
+    <button data-tab="errors" onclick="showTab('errors',this)">Errors</button>
+    <button data-tab="fetch" onclick="showTab('fetch',this)">Fetch</button>
+  </div>
+  <div id="tab-overview" class="tab active">
+    <div class="grid-top">
+      <div class="gauge-card"[STRIPPED 40 bytes]"gauge-svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="80" fill="none" stroke="#2a2e3a" stroke-width="18"/><circle id="gaugeArc" cx="100" cy="100" r="80" fill="none" stroke="#2ecc71" stroke-width="18" stroke-linecap="round" stroke-dasharray="502.6" stroke-dashoffset="502.6" transform="rotate(-90 100 100)"/><text id="gaugePct" x="100" y="105" text-anchor="middle" fill="#e8eaf0" font-size="28" font-weight="700">--%</text><text x="100" y="128" text-anchor="middle" fill="#9aa0ad" font-size="12">of cap</text></svg>
+        <p id="gaugeText" class="muted">Loading…</p><p id="gaugeLabel" class="muted"></p>
+      </div>
+      <div class="db-card"><h3>DB vs Folders</h3>
+        <div class="db-row"><span>DB records (files table)</span><b id="dbFiles">--</b></div>
+        <div class="db-row"><span>Folder file count (sum)</span><b id="folderFiles">--</b></div>
+        <div class="db-row"><span>Difference</span><b id="dbDiff">--</b></div>
+        <div class="db-row"><span>Status</span><span id="dbVsPill"><span class="pill info">CHECKING</span></span></div>
+        <p class="muted" style="margin-top:10px">DB must equal folder count. If MISMATCH, press Repair to re-scan and clean stale rows.</p>
+        <div id="statusBox" class="status" style="margin-top:12px"><h2>Loading status…</h2><p>Checking real files in Central Guardian.</p></div>
+      </div>
+    </div>
+    <div class="bars"><h3 style="margin:0">Folder Usage</h3><p class="muted">Bar length = GB share of largest folder. Numbers = files + GB from DB.</p><div id="folderBars"><p class="muted">Loading…</p></div></div>
+    <div class="actions">
+      <input id="q" placeholder="Search file, e.g. torch, numpy, melotts">
+      <label class="check"><input type="checkbox" id="exactToggle" checked> Exact</label>
+      <button class="secondary" onclick="doSearch()">Search</button>
+      <button class="secondary" onclick="doLookup()">Lookup</button>
+      <input id="tokenInput" class="token-input" type="password" placeholder="CG Token for Scan / Repair / Fetch / Exact OFF" autocomplete="off">
+      <button class="primary" onclick="doScan()">Rescan</button>
+      <button class="secondary" onclick="doRepair()">Repair</button>
+      <button class="secondary" onclick="load()">Refresh</button>
+    </div>
+    <div id="searchOut" class="muted" style="margin-top:10px"></div>
+    <h3 style="margin-top:22px">Contents</h3>
+    <div id="folders" class="cards"></div>
+    <p class="muted" id="footer"></p>
+  </div>
+  <div id="tab-queue" class="tab">
+    <h2>Fetch Queue</h2>
+    <p class="muted">One job per unique spec set. Same specs = same job_id, waiters join instead of re-downloading.</p>
+    <div class="actions"><button class="secondary" onclick="loadQueue()">Refresh queue</button></div>
+    <div id="queueOut"></div>
+  </div>
+  <div id="tab-janitor" class="tab">
+    <h2>Janitor &amp; Housekeeping</h2>
+    <p class="muted">Housekeeping checks only, never deletes. Janitor owns deletes. Small 0-100 MB: WARN 7d / DELETE 30d. Large &gt;100 MB: WARN 30d / DELETE 90d. Age = now - last_used.</p>
+    <div class="actions"><button class="secondary" onclick="loadJanitor()">Refresh janitor status</button></div>
+    <div id="janitorOut" class="muted">Janitor runs daily at 03:00 via orchestrator. This panel shows last run from the error log.</div>
+  </div>
+  <div id="tab-health" class="tab">
+    <h2>Health &amp; Backup</h2>
+    <div id="healthOut"></div>
+    <h3>Backups</h3>
+    <div class="actions"><button class="secondary" onclick="loadBackups()">Refresh backups</button></div>
+    <div id="backupOut"></div>
+  </div>
+  <div id="tab-errors" class="tab">
+    <h2>Recent Errors</h2>
+    <p class="muted">From cg_errors table in central.db. No second log file.</p>
+    <div class="actions"><button class="secondary" onclick="loadErrors()">Refresh errors</button></div>
+    <div id="errors"></div>
+  </div>
+  <div id="tab-fetch" class="tab">
+    <h2>Fetch Wheels</h2>
+    <p class="muted">One spec per line, format NAME==VERSION. Invalid specs return HTTP 400, no download.</p>
+    <textarea id="fetchSpecs" rows="4" placeholder="numpy==2.0.0&#10;torch==2.11.0"></textarea>
+    <div class="actions"><button class="primary" onclick="doFetch()">Fetch</button></div>
+    <div id="fetchOut" class="muted" style="margin-top:10px"></div>
+  </div>
+</div>
+<script src="./app.js"></script>
+</body></html>
