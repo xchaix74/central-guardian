@@ -3,6 +3,8 @@
 Split from web/api.py v2.0.1, no logic stripped.
 Fix v2.1.0: health probe uses unique filename per request, not shared .write_probe.
 Old shared name caused race: 10 threads write/delete same file, false ERROR pool dir.
+Fix v2.1.0: probe failure is status, not ERROR. Read-only or missing pool
+reports writable False + error string only, never log_error, never spam DB.
 English only in code, comments, logs.
 """
 from __future__ import annotations
@@ -60,8 +62,6 @@ def health_payload():
             data_writable = True
         except OSError as e:
             data_error = str(e)
-            print(f"[CG-API] ERROR pool dir: {e}", flush=True)
-            log_error("cg-api", "", "ERROR", f"pool dir failed: {e}", "OPEN")
     else:
         data_error = "pool dir not found"
     blocked = (ROOT / "BLOCKED").exists()
