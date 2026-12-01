@@ -16,6 +16,10 @@ Central Guardian is a local-first cache / guardian for builds. Local first as PR
 
 Amaran: bila dah buka ke LAN, sesiapa dalam network yang sama boleh buka page CG. Jangan buka ke internet awam tanpa firewall / token.
 
+## For Department / University Admin - Read This First
+
+If you install CG for a department / university, read docs/DEPLOYMENT.md first. It covers UFW, LAN only, pool, backup, student use, troubleshooting. Do NOT open port 8440 to public internet without firewall.
+
 ## Why
 
 - Without CG: a build took **3000s** waiting for downloads.
