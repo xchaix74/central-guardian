@@ -13,7 +13,7 @@ from urllib.parse import urlparse, parse_qs
 from api_common import ROOT, WEB_DIR, _reload_config_if_changed, _check_token, log_error, validate_specs
 from api_health import health_payload, config_payload, stats_payload
 from api_search import lookup_result, search_result
-from api_fetch import queue_rows, backup_rows, fetch_status_result, start_fetch_job
+from api_fetch import queue_rows, backup_rows, fetch_status_result, start_fetch_job, get_last_checkpoint
 from api_errors import list_errors, get_error, mark_resolved, errors_to_text
 
 class H(BaseHTTPRequestHandler):
@@ -97,6 +97,14 @@ class H(BaseHTTPRequestHandler):
             return self._send(out, 500)
         return self._send(out)
 
+    def _handle_checkpoint(self, u):
+        q = parse_qs(u.query)
+        job_id = q.get('job_id', [''])[0]
+        r = get_last_checkpoint(job_id)
+        if not r:
+            return self._send({'error': 'not found'}, 404)
+        return self._send(r)
+
     def _handle_fetch_status(self, u):
         job_id = parse_qs(u.query).get("job_id", [""])[0]
         payload, code = fetch_status_result(job_id)
@@ -131,6 +139,8 @@ class H(BaseHTTPRequestHandler):
             return self._handle_error_one(u)
         if u.path == "/api/backups":
             return self._handle_backups(u)
+        if u.path == "/api/checkpoint":
+            return self._handle_checkpoint(u)
         if u.path == "/api/fetch-status":
             return self._handle_fetch_status(u)
         if self.path not in ("/favicon.ico", "/favicon.svg"):

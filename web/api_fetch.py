@@ -107,6 +107,8 @@ def _fetch_worker(job_id, specs):
             _record_download(job_id, pkg, ver, spec, "READY")
             done += 1
             _fetch_job_set(job_id, status="DOWNLOADING", done=done)
+            if done % 1000 == 0:
+                save_checkpoint(job_id, done, len(specs), "DOWNLOADING")
     except Exception as e:
         _fetch_job_set(job_id, status="FAILED", error=str(e), done=done)
         try:
@@ -249,3 +251,35 @@ def start_fetch_job(specs):
 if __name__ == "__main__":
     print("DO NOT run this file directly. Run web/api.py only.", flush=True)
     raise SystemExit(2)
+
+def save_checkpoint(job_id, done, total, status="DOWNLOADING"):
+    """Task 5 checkpoint every 1000: BEGIN/COMMIT to DB, so kill mid 10k/100k does not lose done count."""
+    try:
+        db = _db_path()
+        if db is None:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
+        try:
+            con.execute("CREATE TABLE IF NOT EXISTS cg_checkpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT DEFAULT '', done INTEGER DEFAULT 0, total INTEGER DEFAULT 0, time REAL DEFAULT 0, time_ns INTEGER DEFAULT 0, status TEXT DEFAULT '')")
+            con.execute("INSERT INTO cg_checkpoints (job_id, done, total, time, time_ns, status) VALUES (?,?,?,?,?,?)", (job_id, int(done), int(total), time.time(), time.time_ns(), status))
+            con.commit()
+        finally:
+            con.close()
+    except Exception as e2:
+        print(f"[CG-API] save_checkpoint failed: {e2}", flush=True)
+
+def get_last_checkpoint(job_id):
+    try:
+        db = _db_path()
+        if db is None:
+            return None
+        con = sqlite3.connect(str(db))
+        try:
+            r = con.execute("SELECT job_id, done, total, time, time_ns, status FROM cg_checkpoints WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
+            if not r:
+                return None
+            return {"job_id": r[0], "done": r[1], "total": r[2], "time": r[3], "time_ns": r[4], "status": r[5]}
+        finally:
+            con.close()
+    except Exception:
+        return None
