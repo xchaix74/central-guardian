@@ -129,3 +129,9 @@ Many users. Each user has his OWN laptop. CG is on a DIFFERENT server from lapto
 - If build runs on ANOTHER laptop, CG on server - Mode B, LAN.
 
 If you choose wrong mode, CG will look broken, but CG is NOT broken. Mode is wrong.
+
+
+## Limitation - v2.0.1 - 1 worker, single HTTPServer
+- v2.0.1 supports 1 worker only. Web server is python http.server HTTPServer, NOT ThreadingHTTPServer. 1 request at a time, rest queue.
+- Brutal test: Level 1 13.9ms, Level 10 331ms avg, Level 100 5.6s avg, 27.4s max. No crash, but latency grows.
+- For 150 students concurrent, expect queue. v3 will fix with ThreadingHTTPServer. For now, use v2.0.1 for small class or staggered download, not 150 at same second.

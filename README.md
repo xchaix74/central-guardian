@@ -138,3 +138,11 @@ No email. Ask in GitHub Issues in this repo. See SECURITY.md for vulnerability r
 
 License
 GFGF @ 2GF - "I got free, I give free". See LICENSE.
+
+
+## Limitation - v2.0.1
+- 1 worker only. Single HTTPServer, NOT ThreadingHTTPServer. 1 request at a time. See docs/BRUTAL-TEST.md for 1, 10, 100 user results. Fix planned in v3.0.0.
+
+
+## Principle - CG is HA
+- CG is HA - Highly Available, Always Available. No timeout. Serve all until finish.
