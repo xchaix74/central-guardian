@@ -1,7 +1,7 @@
-# CG config v2.0.0 merged - SATU fail saja
+# CG config v2.1.0 merged - SATU fail saja
 # Pool baru + bahagian lama yang masih dipakai fetch / api
 cg:
-  version: "2.0.0"
+  version: "2.1.0"
   name: "central-guardian"
 
 http:

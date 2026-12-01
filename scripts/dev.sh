@@ -5,7 +5,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVICE_NAME="${SERVICE_NAME:-central-guardian}"
-IMAGE_NAME="${IMAGE_NAME:-central-guardian:2.0.0}"
+CG_VERSION="$(grep -m1 "^ARG CG_VERSION=" "${ROOT}/Dockerfile" | cut -d= -f2)"
+CG_VERSION="${CG_VERSION:-2.1.0}"
+IMAGE_NAME="${IMAGE_NAME:-central-guardian:${CG_VERSION}}"
 CONTAINER_NAME="${CONTAINER_NAME:-central-guardian}"
 SERVICE_PORT="${SERVICE_PORT:-8440}"
 CG_URL="${CG_URL:-http://127.0.0.1:8440}"
@@ -137,8 +139,8 @@ capture_old_image() {
   fi
 }
 do_build() {
-  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} -t ${IMAGE_NAME} ${ROOT}"
-  (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" -t "${IMAGE_NAME}" .)
+  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} --build-arg CG_VERSION=${CG_VERSION} -t ${IMAGE_NAME} ${ROOT}"
+  (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" --build-arg CG_VERSION="${CG_VERSION}" -t "${IMAGE_NAME}" .)
   log "Build OK: ${IMAGE_NAME}"
 }
 do_prune() {

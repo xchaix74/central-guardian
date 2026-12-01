@@ -1,4 +1,4 @@
-# central-guardian 2.0.0 - ready to use package
+# central-guardian 2.1.0 - ready to use package
 # Local first. Internet second. Catch and release.
 # Build ONLY via: ./scripts/dev.sh install (generic dev.sh, DC central 04-my-apps)
 # DO NOT docker build manually. dev.sh decides, Dockerfile follows.
@@ -14,6 +14,8 @@
 #   web/api.py uses pyyaml + Python standard library only.
 FROM python:3.12-slim
 ARG CG_AVAILABLE=0
+ARG CG_VERSION=2.1.0
+ENV CG_VERSION=$CG_VERSION
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONPYCACHEPREFIX=/tmp/cg-no-pycache
