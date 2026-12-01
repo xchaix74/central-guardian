@@ -93,3 +93,12 @@ License: GFGF @ 2GF - I got free, I give free.
 ## Next: v2.1.0 then v3.0.0
 - Next: v2.1.0 queue smart - ThreadingHTTPServer + request_queue_size 1024 + client retry. Goal 1000/1000, 0 fail. See docs/PLAN-V2.1.0-V3.md.
 - After v2.1.0 stable: v3.0.0 token + web UI. No quota.
+
+## v2.1.0 Brutal Test - 02/12/2026 - Port 18440 - LULUS
+- Level 1 same: success 1 fail 0 timeout 0, avg 13ms
+- Level 10 same: success 10 fail 0 timeout 0, avg 86ms
+- Level 100 random: success 100 fail 0 timeout 0, avg 752ms, max 1.05s
+- Level 1000 random: success 1000 fail 0 timeout 0, retry 0, avg 5.54s, max 10.2s, test 10.37s
+- Verdict: LULUS 1000/1000. Banding v2.0.1: 613/387/0. Queue smart + ThreadingHTTPServer + retry jadi.
+- Slow OK, timeout NOT OK, fail NOT OK - semua siap, 0 buang.
+- Production 8440 masih 2.0.1, belum deploy 2.1.0.
