@@ -170,3 +170,14 @@ Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tungg
 ## [1.1.0] - Old
 
 - Root `cg-config.yaml` v1.1. Do not use. Superseded by `config/cg-config.yaml` v2.0.0.
+
+## 2.1.0 - 2026-12-01
+- HA queue: ThreadingHTTPServer + request_queue_size 1024, FIFO never drop.
+- Brutal: 1000/1000, 0 fail, 0 timeout, 0 retry. v2.0.1 was 613/387/0.
+- Client retry: 503/429/502/504 or connection refused/reset/closed, wait 100ms.
+- Errors CRUD: cg_errors 11 columns, HTTP list/filter/view/resolve/download.
+- Checkpoint: cg_checkpoints every 1000, HTTP GET /api/checkpoint?job_id=.
+- Monitor: monitor.py CSV 1 row per second, cpu/mem/sockets.
+- Split: web/api.py to 6 files, no logic stripped, entrypoint web/api.py only.
+- Health probe race fix: unique write_probe-PID-UUID8.
+- Guides: README Single / Departmental / Enterprise, all English.
