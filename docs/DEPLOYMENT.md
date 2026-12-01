@@ -98,3 +98,34 @@ Only on campus LAN / VPN.
 If cannot open, tell admin, do NOT install your own CG.
 Questions: No email. Ask in repo Issues at https://github.com/xchaix74/central-guardian
 License: GFGF @ 2GF - I got free, I give free.
+
+## 9. Two modes - Personal vs Department - READ THIS, DO NOT CONFUSE
+
+CG has 2 modes. Pick ONE. Do NOT mix.
+
+### Mode A - Personal, 1 user, 1 server - Use localhost
+
+You are the ONLY user. You code DIRECT inside the server, e.g. via SSH / PuTTY / Tailscale to node1.
+- Build machine = CG machine = same server.
+- CG bind: 127.0.0.1:8440 - localhost only. Use v2.0.0 thinking, even if you run v2.0.1 code.
+- You connect: Tailscale / SSH only brings your keyboard to the server. Build runs inside server, talks to CG via localhost.
+- Do NOT open port 8440 to LAN. Do NOT add UFW rule for 8440. Do NOT expose CG.
+- Example: chai@node1, home in KL, balik kampung, Tailscale to node1, coding via PuTTY inside node1. CG stays localhost. Works, safe, fast.
+- You are both developer and admin. Use normal user for coding, sudo only for admin tasks.
+
+### Mode B - Department / University, many users - Use LAN
+
+Many users. Each user has his OWN laptop. CG is on a DIFFERENT server from laptops.
+- Build machine = student laptop. CG machine = department server.
+- CG bind: 0.0.0.0:8440 - LAN. Use v2.0.1.
+- Students connect: LAN / VLAN / University VPN. VPN brings student laptop into campus network, then student talks to CG.
+- MUST set UFW: allow LAN / VLAN subnets only, deny public. See section 4.
+- Do NOT use Tailscale personal account for 150 students. Use university VLAN / VPN.
+- Admin is NOT student. Admin manages CG, students only use CG.
+
+### How to choose
+
+- If build runs INSIDE the same server as CG - Mode A, localhost.
+- If build runs on ANOTHER laptop, CG on server - Mode B, LAN.
+
+If you choose wrong mode, CG will look broken, but CG is NOT broken. Mode is wrong.
