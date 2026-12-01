@@ -181,3 +181,8 @@ Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tungg
 - Split: web/api.py to 6 files, no logic stripped, entrypoint web/api.py only.
 - Health probe race fix: unique write_probe-PID-UUID8.
 - Guides: README Single / Departmental / Enterprise, all English.
+
+## 2.1.0 - 2026-12-02 - health probe fix
+- Health probe read-only tolerant: probe failure reports writable False + error only, never log_error, never spam DB.
+- Fixed 7636 OPEN pool errors (7634 Errno 30 + 2 Errno 2) + favicon 3 + cg-test 3 + janitor INFO 1 - all RESOLVED, OPEN now 0.
+- cg-cache cleaned: central.db 0-byte + guardian-data removed, cg-cache only pool. DB lives in db/central.db.
