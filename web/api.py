@@ -40,7 +40,7 @@ import subprocess
 import threading
 import time
 import uuid
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util as _ilu
 
 # CG Queue (Batch 2a): persistent dedup. tools/cg-queue.py has a hyphen, load via importlib.
@@ -873,4 +873,5 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", CG_CFG.get("http", {}).get("port", 8440)))
     host = os.environ.get("HOST", CG_CFG.get("http", {}).get("host", "127.0.0.1"))
     print(f"central-guardian web API on {host}:{port}", flush=True)
-    HTTPServer((host, port), H).serve_forever()
+    ThreadingHTTPServer.request_queue_size = 1024
+    ThreadingHTTPServer((host, port), H).serve_forever()
