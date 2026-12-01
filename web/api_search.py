@@ -162,3 +162,7 @@ def search_result(handler, u):
     finally:
         con.close()
     return rows, 200
+
+if __name__ == "__main__":
+    print("DO NOT run this file directly. Run web/api.py only.", flush=True)
+    raise SystemExit(2)

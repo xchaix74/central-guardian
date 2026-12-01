@@ -221,3 +221,7 @@ def _check_rate_limit(handler, key, limit=30, window=60):
         lst.append(now)
         _RATE_LIMIT[k] = lst
         return True
+
+if __name__ == "__main__":
+    print("DO NOT run this file directly. Run web/api.py only.", flush=True)
+    raise SystemExit(2)

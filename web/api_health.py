@@ -140,3 +140,7 @@ def stats_payload():
         except Exception:
             folders = []
     return {"pool": {"files": pool_files, "total_bytes": pool_total, "root": str(pool_p)}, "folders": folders, "last_scan": scans}
+
+if __name__ == "__main__":
+    print("DO NOT run this file directly. Run web/api.py only.", flush=True)
+    raise SystemExit(2)

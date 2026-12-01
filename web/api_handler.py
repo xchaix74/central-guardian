@@ -146,3 +146,7 @@ class H(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+if __name__ == "__main__":
+    print("DO NOT run this file directly. Run web/api.py only.", flush=True)
+    raise SystemExit(2)

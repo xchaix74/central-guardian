@@ -245,3 +245,7 @@ def start_fetch_job(specs):
     th = threading.Thread(target=_fetch_worker_guarded, args=(job_id, specs), daemon=True)
     th.start()
     return {"job_id": job_id, "status": "QUEUED", "total": len(specs), "specs": specs}, 200
+
+if __name__ == "__main__":
+    print("DO NOT run this file directly. Run web/api.py only.", flush=True)
+    raise SystemExit(2)
