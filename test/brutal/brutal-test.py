@@ -6,31 +6,30 @@
 # HA rule: queue FIFO never drop. Slow OK, timeout / fail / rejected NOT OK.
 # Safe: this test only calls /api/health, it does NOT download pool files,
 # it does NOT delete pool, it does NOT write to production DB.
-# Run: python3 test/brutal/brutal-test.py --users 1 --pattern same
-# Run: python3 test/brutal/brutal-test.py --users 10 --pattern same
-# Run: python3 test/brutal/brutal-test.py --users 100 --pattern random
-# Run: python3 test/brutal/brutal-test.py --users 1000 --pattern random
+# Run v2.1.0 test: python3 test/brutal/brutal-test.py --users 1 --pattern same --url http://127.0.0.1:18440/api/health
+# Run production: python3 test/brutal/brutal-test.py --users 1 --pattern same --url http://127.0.0.1:8440/api/health
 
 import argparse
 import json
+import os
 import pathlib
 import threading
 import time
 import urllib.request
 import urllib.error
 
-CG_HEALTH_URL = "http://127.0.0.1:8440/api/health"
+CG_HEALTH_URL = os.environ.get("CG_HEALTH_URL", "http://127.0.0.1:8440/api/health")
 RETRY_WAIT_NS = 100000000
 
-def one_request(index, pattern, results, lock):
+def one_request(index, pattern, results, lock, url_base):
     start_ns = time.time_ns()
     status = "fail"
     code = 0
     error_reason = ""
     retry_count = 0
-    url = CG_HEALTH_URL
+    url = url_base
     if pattern == "random":
-        url = CG_HEALTH_URL + "?user=" + str(index)
+        url = url_base + "?user=" + str(index)
     while True:
         try:
             req = urllib.request.Request(url, method="GET")
@@ -84,18 +83,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--users", type=int, default=1)
     parser.add_argument("--pattern", type=str, default="same", choices=["same", "random"])
+    parser.add_argument("--url", type=str, default=CG_HEALTH_URL)
+    parser.add_argument("--out", type=str, default="")
     args = parser.parse_args()
     users = args.users
     pattern = args.pattern
+    url_base = args.url
     print("CG brutal test: users=" + str(users) + " pattern=" + pattern)
-    print("CG url: " + CG_HEALTH_URL)
+    print("CG url: " + url_base)
     print("Backup reminder: cp db/central.db db/central.db.bak-brutal before test")
     results = []
     lock = threading.Lock()
     threads = []
     test_start_ns = time.time_ns()
     for i in range(users):
-        t = threading.Thread(target=one_request, args=(i, pattern, results, lock))
+        t = threading.Thread(target=one_request, args=(i, pattern, results, lock, url_base))
         threads.append(t)
     for t in threads:
         t.start()
@@ -132,6 +134,7 @@ def main():
     report = {
         "users": users,
         "pattern": pattern,
+        "url": url_base,
         "test_start_ns": test_start_ns,
         "test_end_ns": test_end_ns,
         "test_duration_ns": test_duration_ns,
@@ -145,7 +148,10 @@ def main():
         "max_duration_ns": max_duration_ns,
         "results": results,
     }
-    out_path = pathlib.Path("test/brutal/report-" + str(users) + "-" + pattern + ".json")
+    if args.out:
+        out_path = pathlib.Path(args.out)
+    else:
+        out_path = pathlib.Path("test/brutal/report-" + str(users) + "-" + pattern + ".json")
     out_path.write_text(json.dumps(report, indent=2))
     print("Done: success=" + str(success) + " fail=" + str(fail) + " timeout=" + str(timeout))
     print("Total retry=" + str(total_retry) + " Max retry=" + str(max_retry))

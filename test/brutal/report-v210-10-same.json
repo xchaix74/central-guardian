@@ -1,0 +1,128 @@
+{
+  "users": 10,
+  "pattern": "same",
+  "url": "http://127.0.0.1:18440/api/health",
+  "test_start_ns": 1796138818478976579,
+  "test_end_ns": 1796138818586389483,
+  "test_duration_ns": 107412904,
+  "success": 10,
+  "fail": 0,
+  "timeout": 0,
+  "total_retry": 0,
+  "max_retry": 0,
+  "avg_duration_ns": 86578416,
+  "min_duration_ns": 69228900,
+  "max_duration_ns": 106681474,
+  "results": [
+    {
+      "index": 8,
+      "pattern": "same",
+      "start_ns": 1796138818481512119,
+      "end_ns": 1796138818550741019,
+      "duration_ns": 69228900,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 6,
+      "pattern": "same",
+      "start_ns": 1796138818480987579,
+      "end_ns": 1796138818553822739,
+      "duration_ns": 72835160,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 3,
+      "pattern": "same",
+      "start_ns": 1796138818480188439,
+      "end_ns": 1796138818554249819,
+      "duration_ns": 74061380,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 2,
+      "pattern": "same",
+      "start_ns": 1796138818479907969,
+      "end_ns": 1796138818555805429,
+      "duration_ns": 75897460,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 7,
+      "pattern": "same",
+      "start_ns": 1796138818481270929,
+      "end_ns": 1796138818562727040,
+      "duration_ns": 81456111,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 0,
+      "pattern": "same",
+      "start_ns": 1796138818479152419,
+      "end_ns": 1796138818566220430,
+      "duration_ns": 87068011,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 4,
+      "pattern": "same",
+      "start_ns": 1796138818480462389,
+      "end_ns": 1796138818579409222,
+      "duration_ns": 98946833,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 9,
+      "pattern": "same",
+      "start_ns": 1796138818481760209,
+      "end_ns": 1796138818579633332,
+      "duration_ns": 97873123,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 5,
+      "pattern": "same",
+      "start_ns": 1796138818480746199,
+      "end_ns": 1796138818582481912,
+      "duration_ns": 101735713,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    },
+    {
+      "index": 1,
+      "pattern": "same",
+      "start_ns": 1796138818479628509,
+      "end_ns": 1796138818586309983,
+      "duration_ns": 106681474,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    }
+  ]
+}
