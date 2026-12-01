@@ -5,12 +5,13 @@ Checksum type follows filename: sha1 / sha256 / md5, not hardcoded sha1.
 Supports both .pieces formats:
   V2 (new): header # piece_size_mb=, # piece_count=, # checksum_type=sha256, # source_url=, lines "index hash"
   V1 (old): header # pool_file=, # piece_size_mb=, # piece_count=, lines "hash" only, index by order.
-Errors go to logs/cg-errors.jsonl.
+Errors go to central.db cg_errors only. No jsonl.
 Timing: cg_timing shared, INTEGER ns only. Verify must NOT touch mtime."""
 from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -52,10 +53,18 @@ def find_pool(root):
 
 def log_error(root, msg: str):
     try:
-        log_dir = root / "logs"
-        log_dir.mkdir(exist_ok=True)
-        with open(log_dir / "cg-errors.jsonl", "a") as f:
-            f.write(json.dumps({"time": time.time(), "tool": "cg-pool-verify", "error": msg}) + "\n")
+        db = root / "db" / "central.db"
+        if not db.exists() or db.stat().st_size == 0:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
+        try:
+            con.execute(
+                "INSERT INTO cg_errors (time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
+                (time.time(), "cg-pool-verify", "", "ERROR", msg, "OPEN"),
+            )
+            con.commit()
+        finally:
+            con.close()
     except Exception:
         pass
 

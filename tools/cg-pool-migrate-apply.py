@@ -3,12 +3,13 @@
 Default is dry-run. Use --apply to actually copy.
 Accepts --dry-run and --apply.
 One read per file: hash + copy + pieces in same pass.
-Errors go to logs/cg-errors.jsonl, not to screen."""
+Errors go to central.db cg_errors only. No jsonl, not to screen."""
 from __future__ import annotations
 import argparse
 import hashlib
 import json
 import shutil
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -105,10 +106,18 @@ def piece_size_for(file_size: int):
 
 def log_error(root, msg: str):
     try:
-        log_dir = root / "logs"
-        log_dir.mkdir(exist_ok=True)
-        with open(log_dir / "cg-errors.jsonl", "a") as f:
-            f.write(json.dumps({"time": time.time(), "tool": "cg-pool-migrate-apply", "error": msg}) + "\n")
+        db = root / "db" / "central.db"
+        if not db.exists() or db.stat().st_size == 0:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
+        try:
+            con.execute(
+                "INSERT INTO cg_errors (time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
+                (time.time(), "cg-pool-migrate-apply", "", "ERROR", msg, "OPEN"),
+            )
+            con.commit()
+        finally:
+            con.close()
     except Exception:
         pass
 

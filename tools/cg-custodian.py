@@ -2,7 +2,7 @@
 """CG Custodian V2 - steward for 1 pool only. One run = SCAN -> VERIFY -> PATCH/DELETE -> EVICT -> REPORT.
 Plan: docs/PLAN-CUSTODIAN-AUTO-EVICT.md. No quarantine. No buckets. No tiers.
 Verify must NOT touch mtime. Evict uses mtime LRU. cg-fetch HIT touches mtime.
-Errors go to logs/cg-errors.jsonl. Actions go to logs/cg-custodian.jsonl.
+Errors go to central.db cg_errors only. Actions go to central.db cg_actions only. No jsonl.
 Timing: cg_timing shared, INTEGER ns only. Log per phase, not per file, to avoid DB flood.
 """
 from __future__ import annotations
@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -80,26 +81,43 @@ def read_config(root):
 
 def log_error(root, msg):
     try:
-        log_dir = root / "logs"
-        log_dir.mkdir(exist_ok=True)
-        with open(log_dir / "cg-errors.jsonl", "a") as f:
-            f.write(json.dumps({"time": time.time(), "tool": "cg-custodian", "error": msg}) + "\n")
+        db = root / "db" / "central.db"
+        if not db.exists() or db.stat().st_size == 0:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
+        try:
+            con.execute(
+                "INSERT INTO cg_errors (time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
+                (time.time(), "cg-custodian", "", "ERROR", msg, "OPEN"),
+            )
+            con.commit()
+        finally:
+            con.close()
     except Exception:
         pass
 
 def log_action(root, action, path, size, extra=None):
     try:
-        log_dir = root / "logs"
-        log_dir.mkdir(exist_ok=True)
-        rec = {"time": time.time(), "tool": "cg-custodian", "action": action, "file": Path(path).name, "size": int(size), "mtime": 0}
+        db = root / "db" / "central.db"
+        if not db.exists() or db.stat().st_size == 0:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
         try:
-            rec["mtime"] = float(Path(path).stat().st_mtime)
-        except Exception:
-            pass
-        if extra:
-            rec.update(extra)
-        with open(log_dir / "cg-custodian.jsonl", "a") as f:
-            f.write(json.dumps(rec) + "\n")
+            con.execute(
+                "CREATE TABLE IF NOT EXISTS cg_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, time REAL, tool TEXT, action TEXT, file TEXT, size INTEGER, mtime REAL, extra TEXT)"
+            )
+            mtime = 0.0
+            try:
+                mtime = float(Path(path).stat().st_mtime)
+            except Exception:
+                pass
+            con.execute(
+                "INSERT INTO cg_actions (time, tool, action, file, size, mtime, extra) VALUES (?,?,?,?,?,?,?)",
+                (time.time(), "cg-custodian", action, Path(path).name, int(size), mtime, json.dumps(extra or {})),
+            )
+            con.commit()
+        finally:
+            con.close()
     except Exception:
         pass
 

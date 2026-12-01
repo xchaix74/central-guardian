@@ -8,8 +8,10 @@ Timing: cg_timing shared, INTEGER ns only. Pieces: cg-pool-pieces create_pieces.
 import hashlib
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -32,9 +34,18 @@ HF_API = "https://huggingface.co/api/models"
 
 def log_error(msg):
     try:
-        Path("logs").mkdir(exist_ok=True)
-        with open(logs_path := Path("logs") / "cg-errors.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"tool": "cg-fetch-hf", "error": msg}) + "\n")
+        db = ROOT / "db" / "central.db"
+        if not db.exists() or db.stat().st_size == 0:
+            return
+        con = sqlite3.connect(str(db), timeout=10)
+        try:
+            con.execute(
+                "INSERT INTO cg_errors (time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
+                (time.time(), "cg-fetch-hf", "", "ERROR", msg, "OPEN"),
+            )
+            con.commit()
+        finally:
+            con.close()
     except Exception:
         pass
 

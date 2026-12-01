@@ -6,7 +6,6 @@ English only in code, comments, logs.
 All paths are relative to ROOT. No hardcoded host path.
 """
 from __future__ import annotations
-import json
 import sqlite3
 import time
 import traceback
@@ -71,23 +70,8 @@ def _db_path_for():
     except Exception:
         return DB_DIR / "central.db"
 
-def _log_to_jsonl(tool, std, level, message):
-    try:
-        log_rel = CG_CFG.get("guardian", {}).get("log_file", "") or CG_CFG.get("logging", {}).get("log_file", "") or "logs/cg-errors.jsonl"
-        log_path = Path(log_rel)
-        if log_path.is_absolute():
-            log_path = Path("logs/cg-errors.jsonl")
-        else:
-            log_path = ROOT / log_path
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "a") as f:
-            f.write(json.dumps({"time": time.time(), "tool": tool, "std": std, "level": level, "message": message, "status": "OPEN"}) + "\n")
-    except Exception:
-        pass
-
 def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
-    """Print + carbon-copy to DB + jsonl."""
-    _log_to_jsonl(tool, std, level, message)
+    """Print + carbon-copy to DB only. Single source is central.db cg_errors. No jsonl."""
     try:
         db = _db_path_for()
         if db is None or not db.exists() or db.stat().st_size == 0:

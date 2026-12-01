@@ -2,10 +2,11 @@
 """cg-scheduler: one run per schedule, wrapper only.
 Steps: backup DB + config, then run cg-custodian once.
 All pool logic lives in cg-custodian.py, this file only orders it.
-Log file keeps today only, yesterday log is flushed before write.
+Log goes to central.db cg_actions only. No jsonl. Merged with custodian actions.
 """
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -53,17 +54,25 @@ def main():
         mode = "--dry-run" if dry else "--apply"
         custodian = run([sys.executable, str(ROOT / "tools" / "cg-custodian.py"), mode])
         report = {"ok": True, "ts": ts, "mode": mode, "custodian": custodian}
-        (ROOT / "logs").mkdir(exist_ok=True)
-        _log = ROOT / "logs" / "cg-scheduler.jsonl"
-        if _log.exists():
-            import datetime as _dt
-            _log_day = _dt.datetime.fromtimestamp(_log.stat().st_mtime, tz=_dt.timezone.utc).date()
-            if _log_day != _dt.datetime.now(_dt.timezone.utc).date():
-                _log.unlink()
-        with open(_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps(report) + "\n")
         dur = log_timing("cg-scheduler", "scheduler_run", "pool", t_start, time.time_ns(), "OK", 0, "")
         report["duration_s"] = dur
+        try:
+            db = ROOT / "db" / "central.db"
+            if db.exists() and db.stat().st_size > 0:
+                con = sqlite3.connect(str(db), timeout=10)
+                try:
+                    con.execute(
+                        "CREATE TABLE IF NOT EXISTS cg_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, time REAL, tool TEXT, action TEXT, file TEXT, size INTEGER, mtime REAL, extra TEXT)"
+                    )
+                    con.execute(
+                        "INSERT INTO cg_actions (time, tool, action, file, size, mtime, extra) VALUES (?,?,?,?,?,?,?)",
+                        (time.time(), "cg-scheduler", "SCHEDULER_RUN", "pool", 0, 0.0, json.dumps(report)),
+                    )
+                    con.commit()
+                finally:
+                    con.close()
+        except Exception:
+            pass
         print(report)
         return 0
     finally:
