@@ -80,7 +80,7 @@ def health_payload():
             log_error("cg-api", "", "ERROR", f"status check failed: {e}", "OPEN")
     return {
         "connection": "ok",
-        "version": "2.0.1",
+        "version": "2.1.0",
         "db": {"ok": db_ok, "files": db_files, "error": db_error},
         "data": {"ok": data_ok, "writable": data_writable, "error": data_error},
         "cache": {"ok": data_ok, "writable": data_writable, "root": str(pool_p), "pool": str(pool_p)},
@@ -94,7 +94,7 @@ def health_payload():
 
 def config_payload():
     return {
-        "version": "2.0.1",
+        "version": "2.1.0",
         "cg_root": str(ROOT),
         "pool": str(_pool_dir()),
         "pool_dir": str(_pool_dir()),

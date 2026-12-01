@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Central Guardian - Web API (CG 2.0.1)
+Central Guardian - Web API (CG 2.1.0)
 
 Language: English only (code, comments, logs, API messages).
 Chat with the owner is Malay, code is English - for 【entity-GitHub¦canonical_name=GitHub】 / DockerHub.
@@ -9,7 +9,7 @@ Endpoints:
   GET  /                  -> web panel
   GET  /app.js            -> web panel JS
   GET  /api/health        -> DB + pool dir + cap + total (pool is source of truth)
-  GET  /api/config        -> CG config for clients, ROOT + pool, version 2.0.1
+  GET  /api/config        -> CG config for clients, ROOT + pool, version 2.1.0
   GET  /api/stats         -> pool counts + DB folders
   GET  /api/search?q=     -> search pool filenames first, then DB
   GET  /api/lookup?q=     -> lookup_one from cg-lookup V2, includes suggestions
