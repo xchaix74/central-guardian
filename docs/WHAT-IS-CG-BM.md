@@ -305,3 +305,33 @@ Lihat LICENSE.
 
 Soalan
 Tiada email. Tanya dalam GitHub Issues dalam repo ini. Lihat SECURITY.md untuk laporan vulnerability.
+
+## V2.0.1 - LAN, Ollama, dev.sh
+
+### LAN lawan localhost
+
+- V2.0.0: web ikat pada `127.0.0.1:8440` saja. Boleh buka dari dalam node1 saja. Dari laptop dev, kena guna SSH tunnel `ssh -L 8440:127.0.0.1:8440 chai@node1`.
+- V2.0.1: web ikat pada `8440:8440` (`0.0.0.0:8440`). Boleh buka direct dari mana-mana dalam LAN yang sama, contoh `http://192.168.100.20:8440/` dari laptop dev. Tiada SSH tunnel diperlukan lagi.
+- Kekal pada `2.0.0` kalau nak localhost saja. Tarik `2.0.1` atau `latest` kalau nak LAN.
+- Amaran: bila dah buka ke LAN, sesiapa dalam network yang sama boleh buka page CG. Jangan buka ke internet awam tanpa firewall / token.
+
+### cg-rewrite-ai.py perlu Ollama local
+
+- `tools/cg-rewrite-ai.py` ialah AI-only intermediary, tanpa regex rewrite. Dia tulis semula Dockerfile / dev.sh ikut template CG.
+- Prerequisite: Ollama local di `http://127.0.0.1:11434`.
+- Model default yang ditest: `qwen2.5-coder:14b` utama, `qwen2.5-coder:7b` fallback, `deepseek-coder-v2:16b` ketiga.
+- Ada Ollama: `--scan`, `--write`, `--remake` semua jalan auto.
+- Tak ada Ollama: `--scan` saja masih boleh jalan, sebab scan tak perlu LLM. `--write` / `--remake` tak boleh auto, sebab tiada LLM nak tulis semula.
+- Ada LLM lain: boleh, tapi bukan terus jalan. Kena tukar endpoint / model dalam `tools/cg-rewrite-ai.py` atau config dia, tunjuk ke LLM lain tu. Default kita ialah Ollama sebab tu yang kita test.
+
+### dev.sh ialah standard untuk semua projek Python Docker
+
+- Nasihat rasmi: untuk semua projek Python + Docker, guna `./scripts/dev.sh install` sebagai cara standard.
+- `dev.sh install` buat semua: semak Dockerfile, semak CG, `capture_old_image` sebelum build, build, `prune` old image + builder cache lepas build berjaya, `selftest`, `status`.
+- `docker compose up -d` saja boleh jalan lepas Dockerfile dikemaskini dengan template baru CG, tapi dia tak buat semua benda atas tu. Dia tak capture old image, tak prune, tak selftest.
+- Guna `docker compose up -d` hanya untuk start semula container yang dah sedia ada, bukan untuk rebuild lepas ubah Dockerfile.
+
+### Favicon dan errors lama
+
+- V2.0.1 tambah `favicon.ico`. `404 /favicon.ico` tidak lagi dilog sebagai `ERROR` dalam `cg_errors`.
+- Error yang dah selesai boleh ditanda selesai, bukan kekal `OPEN` selamanya. Health semasa ialah sumber kebenaran, bukan senarai error lama.

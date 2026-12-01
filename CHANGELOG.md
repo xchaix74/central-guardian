@@ -1,14 +1,57 @@
 # CHANGELOG - Central Guardian
 
-Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tunggu 3000s tanpa CG, sekarang 3s dengan CG guna Dockerfile, dev.sh, pip biasa. V2.0.0 kunci 1 pool, 1 guardian, pool flat, nama fail asal + checksum. DB cuma indeks ringan, boleh bina semula dari pool.
+Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tunggu 3000s tanpa CG, sekarang 3s dengan CG guna Dockerfile, dev.sh, pip biasa. V2.0.0 kunci 1 pool, 1 guardian, pool flat, nama fail asal + checksum. DB cuma indeks ringan, boleh bina semula dari pool. V2.0.1 buka web ke LAN, tambah nota Ollama + dev.sh, betulkan favicon dan errors lama.
+
+## [2.0.1] - 2026-12-01
+
+### LAN - Web Boleh Buka Dari Laptop Dev
+
+- V2.0.0: web ikat pada `127.0.0.1:8440` saja. Boleh buka dari dalam node1 saja. Kena guna SSH tunnel `ssh -L 8440:127.0.0.1:8440 chai@node1` baru boleh buka dari laptop.
+- V2.0.1: web ikat pada `8440:8440` iaitu `0.0.0.0:8440`. Boleh buka direct dari mana-mana dalam LAN, contoh `http://192.168.100.20:8440/` dari laptop dev. Tiada SSH tunnel diperlukan lagi.
+- Siapa nak kekal localhost saja, kekal pada `2.0.0`. Siapa nak LAN, tarik `2.0.1` atau `latest`. Dua-dua ada, pilih sendiri.
+- Amaran: bila dah buka ke LAN, sesiapa dalam network yang sama boleh buka page CG. Jangan buka ke internet awam tanpa firewall / token.
+
+### cg-rewrite-ai.py - Perlu Ollama Local
+
+- `tools/cg-rewrite-ai.py` ialah AI-only intermediary, tanpa regex rewrite. Dia tulis semula Dockerfile / dev.sh ikut template CG.
+- Prerequisite: Ollama local di `http://127.0.0.1:11434`.
+- Model default yang ditest: `qwen2.5-coder:14b` utama, `qwen2.5-coder:7b` fallback, `deepseek-coder-v2:16b` ketiga.
+- Ada Ollama: `--scan`, `--write`, `--remake` semua jalan auto.
+- Tak ada Ollama: `--scan` saja masih boleh jalan, sebab scan tak perlu LLM. `--write` / `--remake` tak boleh auto, sebab tiada LLM nak tulis semula.
+- Ada LLM lain: boleh, tapi bukan terus jalan. Kena tukar endpoint / model dalam `tools/cg-rewrite-ai.py` atau config dia, tunjuk ke LLM lain tu. Default kita ialah Ollama sebab tu yang kita test.
+
+### dev.sh - Cara Standard Untuk Semua Projek Python Docker
+
+- Nasihat rasmi: untuk semua projek Python + Docker, guna `./scripts/dev.sh install` sebagai cara standard.
+- `dev.sh install` buat semua: semak Dockerfile, semak CG, `capture_old_image` sebelum build, build, `prune` old image + builder cache lepas build berjaya, `selftest`, `status`.
+- `docker compose up -d` saja boleh jalan lepas Dockerfile dikemaskini dengan template baru CG, tapi dia tak buat semua benda atas tu. Dia tak capture old image, tak prune, tak selftest.
+- Guna `docker compose up -d` hanya untuk start semula container yang dah sedia ada, bukan untuk rebuild lepas ubah Dockerfile.
+
+### Favicon - Jangan Log Sebagai ERROR
+
+- Sebelum ini: browser minta `/favicon.ico`, CG tiada fail tu, dia log sebagai `ERROR` dalam `cg_errors`. Page Errors penuh dengan benda tak penting.
+- V2.0.1: tambah `favicon.ico` kosong, dan `404 /favicon.ico` tidak lagi dilog sebagai `ERROR`.
+
+### Errors Lama - Boleh Tanda Selesai
+
+- Sebelum ini: error pool `Read-only file system` dari 30/11/2026 kekal `OPEN` selamanya, walaupun pool dah dibetulkan ke `:rw` dan Health dah kata `writable: yes`. Orang luar yang buka page Errors akan ingat pool masih read-only.
+- V2.0.1: error yang dah selesai boleh ditanda selesai, bukan kekal `OPEN`. Health semasa ialah sumber kebenaran, bukan senarai error lama.
+
+### Fail Yang Berubah Untuk V2.0.1
+
+- `CHANGELOG.md` - bahagian ini.
+- `README.md` - nota LAN, Ollama, dev.sh, favicon, errors.
+- `docs/WHAT-IS-CG.md` + `docs/WHAT-IS-CG-BM.md` - nota yang sama, dua bahasa.
+- `templates/` + `scripts/dev.sh` - komen port LAN.
+- DockerHub - Short Description + Full Description dikemaskini, tulis beza `2.0.0` vs `2.0.1`.
 
 ## [Unreleased] - 2026-11-28
 
-### GitHub root files - fixed for GitHub only
+### 【entity-GitHub¦canonical_name=GitHub】 root files - fixed for 【entity-GitHub¦canonical_name=GitHub】 only
 
-- Root now has `README.md`, `LICENSE`, `SECURITY.md`, `CHANGELOG.md` for GitHub display. Detailed notes stay in `docs/`.
-- `LICENSE` now states GFGF @ 2GF - "I got free, I give free" - as the intent, plus MIT text so GitHub can detect a standard license.
-- `SECURITY.md` now uses GitHub only: general questions via 【entity-GitHub¦canonical_name=GitHub】 Issues, vulnerabilities via 【entity-GitHub¦canonical_name=GitHub】 private reporting. No email published.
+- Root now has `README.md`, `LICENSE`, `SECURITY.md`, `CHANGELOG.md` for 【entity-GitHub¦canonical_name=GitHub】 display. Detailed notes stay in `docs/`.
+- `LICENSE` now states GFGF @ 2GF - "I got free, I give free" - as the intent, plus MIT text so 【entity-GitHub¦canonical_name=GitHub】 can detect a standard license.
+- `SECURITY.md` now uses 【entity-GitHub¦canonical_name=GitHub】 only: general questions via 【entity-GitHub¦canonical_name=GitHub】 Issues, vulnerabilities via 【entity-GitHub¦canonical_name=GitHub】 private reporting. No email published.
 - `README.md` paths fixed to current reality: `web/`, `db/central.db`, `scripts/dev.sh install`, pool `../cg-cache/pool/`.
 - Errors now go to one place only: `central.db` table `cg_errors`.
 

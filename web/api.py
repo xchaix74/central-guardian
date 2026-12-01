@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Central Guardian - Web API (CG 2.0.0)
+Central Guardian - Web API (CG 2.0.1)
 
 Language: English only (code, comments, logs, API messages).
 Chat with the owner is Malay, code is English - for 【entity-GitHub¦canonical_name=GitHub】 / DockerHub.
@@ -9,7 +9,7 @@ Endpoints:
   GET  /                  -> web panel
   GET  /app.js            -> web panel JS
   GET  /api/health        -> DB + pool dir + cap + total (pool is source of truth)
-  GET  /api/config        -> CG config for clients, ROOT + pool, version 2.0.0
+  GET  /api/config        -> CG config for clients, ROOT + pool, version 2.0.1
   GET  /api/stats         -> pool counts + DB folders
   GET  /api/search?q=     -> search pool filenames first, then DB
   GET  /api/lookup?q=     -> lookup_one from cg-lookup V2, includes suggestions
@@ -364,7 +364,7 @@ def health_payload():
             log_error("cg-api", "", "ERROR", f"status check failed: {e}", "OPEN")
     return {
         "connection": "ok",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "db": {"ok": db_ok, "files": db_files, "error": db_error},
         "data": {"ok": data_ok, "writable": data_writable, "error": data_error},
         "cache": {"ok": data_ok, "writable": data_writable, "root": str(pool_p), "pool": str(pool_p)},
@@ -378,7 +378,7 @@ def health_payload():
 
 def config_payload():
     return {
-        "version": "2.0.0",
+        "version": "2.0.1",
         "cg_root": str(ROOT),
         "pool": str(_pool_dir()),
         "pool_dir": str(_pool_dir()),
@@ -783,6 +783,8 @@ class H(BaseHTTPRequestHandler):
             return self._handle_root(u)
         if u.path == "/app.js":
             return self._handle_app_js(u)
+        if u.path in ("/favicon.ico", "/favicon.svg"):
+            return self._send_file(WEB_DIR / "favicon.svg", "image/svg+xml")
         if u.path == "/api/health":
             return self._handle_health(u)
         if u.path == "/api/config":
@@ -801,7 +803,8 @@ class H(BaseHTTPRequestHandler):
             return self._handle_backups(u)
         if u.path == "/api/fetch-status":
             return self._handle_fetch_status(u)
-        log_error("cg-api", "", "ERROR", f"404 GET not found: {self.path}", "OPEN")
+        if self.path not in ("/favicon.ico", "/favicon.svg"):
+            log_error("cg-api", "", "ERROR", f"404 GET not found: {self.path}", "OPEN")
         return self._send({"error": "not found"}, 404)
 
     def do_POST(self):

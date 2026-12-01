@@ -303,3 +303,33 @@ See LICENSE.
 
 Questions
 No email. Ask in GitHub Issues in this repo. See SECURITY.md for vulnerability reports.
+
+## V2.0.1 - LAN, Ollama, dev.sh
+
+### LAN vs localhost
+
+- V2.0.0: web binds to `127.0.0.1:8440` only. Open from inside node1 only. From a dev laptop, you must use SSH tunnel `ssh -L 8440:127.0.0.1:8440 chai@node1`.
+- V2.0.1: web binds to `8440:8440` (`0.0.0.0:8440`). Open direct from anywhere in the same LAN, e.g. `http://192.168.100.20:8440/` from a dev laptop. No SSH tunnel needed.
+- Stay on `2.0.0` if you want localhost only. Pull `2.0.1` or `latest` if you want LAN.
+- Warning: once open to LAN, anyone in the same network can open the CG page. Do not expose to public internet without firewall / token.
+
+### cg-rewrite-ai.py needs Ollama local
+
+- `tools/cg-rewrite-ai.py` is an AI-only intermediary, no regex rewrite. It rewrites Dockerfile / dev.sh to follow CG templates.
+- Prerequisite: Ollama local at `http://127.0.0.1:11434`.
+- Tested default models: `qwen2.5-coder:14b` primary, `qwen2.5-coder:7b` fallback, `deepseek-coder-v2:16b` third.
+- With Ollama: `--scan`, `--write`, `--remake` all work automatically.
+- Without Ollama: `--scan` still works, because scan needs no LLM. `--write` / `--remake` cannot work automatically, because there is no LLM to rewrite.
+- With another LLM: possible, but not direct. You must change endpoint / model in `tools/cg-rewrite-ai.py` or its config to point to that LLM. Default is Ollama because that is what we tested.
+
+### dev.sh is the standard for all Python Docker projects
+
+- Official advice: for all Python + Docker projects, use `./scripts/dev.sh install` as the standard way.
+- `dev.sh install` does everything: checks Dockerfile, checks CG, `capture_old_image` before build, builds, `prune` old image + builder cache after successful build, `selftest`, `status`.
+- `docker compose up -d` alone can work after Dockerfile is updated with the new CG template, but it does not do all of the above. It does not capture old image, does not prune, does not selftest.
+- Use `docker compose up -d` only to restart an existing container, not to rebuild after changing Dockerfile.
+
+### Favicon and old errors
+
+- V2.0.1 adds `favicon.ico`. `404 /favicon.ico` is no longer logged as `ERROR` in `cg_errors`.
+- Errors that are already fixed can be marked as resolved, not left `OPEN` forever. Current Health is the source of truth, not the old error list.
