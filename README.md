@@ -1,5 +1,6 @@
 # Central Guardian (CG) v2.1.0
 
+> Version source is Dockerfile only: ARG CG_VERSION=2.1.0. scripts/dev.sh is a generic installer, it reads CG_VERSION from Dockerfile, it stores no version itself. To bump version, change 1 place in Dockerfile.
 > Central Guardian is a "waiting breaker" for developers. Without CG, a build takes 3000s waiting for repeated downloads. With CG, 3s because files are already in the pool. 1 pool, 1 guardian. Pool is 1 flat folder, filename carries its own checksum.
 
 Central Guardian is a local-first cache / guardian for builds. Local first as PRIMARY, internet as SECONDARY. Catch-and-release: builds borrow files via bind mount, never copy.
