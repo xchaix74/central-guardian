@@ -186,3 +186,9 @@ Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tungg
 - Health probe read-only tolerant: probe failure reports writable False + error only, never log_error, never spam DB.
 - Fixed 7636 OPEN pool errors (7634 Errno 30 + 2 Errno 2) + favicon 3 + cg-test 3 + janitor INFO 1 - all RESOLVED, OPEN now 0.
 - cg-cache cleaned: central.db 0-byte + guardian-data removed, cg-cache only pool. DB lives in db/central.db.
+
+## 2.1.0 - 2026-12-02 - errors UI + version source
+- Errors UI: Recent Errors shows OPEN only. RESOLVED hidden, still queryable via ?status=RESOLVED. OPEN 0.
+- Version source is Dockerfile only: ARG CG_VERSION=2.1.0. dev.sh is generic installer, reads CG_VERSION from Dockerfile, no hardcoded version.
+- Config version 2.1.0, Dockerfile 2.1.0, code 2.1.0, tag 2.1.0 - single source, no mismatch.
+- cg-cache cleaned: only pool remains. DB in db/central.db.
