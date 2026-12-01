@@ -1,0 +1,29 @@
+{
+  "users": 1,
+  "pattern": "same",
+  "url": "http://127.0.0.1:18440/api/health",
+  "test_start_ns": 1796138755724253651,
+  "test_end_ns": 1796138755737786492,
+  "test_duration_ns": 13532841,
+  "success": 1,
+  "fail": 0,
+  "timeout": 0,
+  "total_retry": 0,
+  "max_retry": 0,
+  "avg_duration_ns": 13383081,
+  "min_duration_ns": 13383081,
+  "max_duration_ns": 13383081,
+  "results": [
+    {
+      "index": 0,
+      "pattern": "same",
+      "start_ns": 1796138755724357481,
+      "end_ns": 1796138755737740562,
+      "duration_ns": 13383081,
+      "status": "success",
+      "code": 200,
+      "error_reason": "",
+      "retry_count": 0
+    }
+  ]
+}

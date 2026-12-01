@@ -23,7 +23,6 @@ pool:
 
 guardian:
   enabled: true
-  log_file: "logs/cg-errors.jsonl"
 
 custodian:
   enabled: true
@@ -58,7 +57,6 @@ db:
 logging:
   carbon_copy: true
   log_file_fallback: false
-  log_file: "logs/cg-errors.jsonl"
 
 backup:
   keep: ["db/central.db", "code/", "tools/", "config/cg-config.yaml", "docs/STRUCTURE.md"]
