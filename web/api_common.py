@@ -225,3 +225,24 @@ def _check_rate_limit(handler, key, limit=30, window=60):
 if __name__ == "__main__":
     print("DO NOT run this file directly. Run web/api.py only.", flush=True)
     raise SystemExit(2)
+
+def log_error_v2(tool, std="", level="ERROR", message="", status="OPEN", error_code="", request_id="", stack=""):
+    """Same as log_error, plus error_code / request_id / stack / time_ns INTEGER."""
+    try:
+        db = _db_path()
+        if db is None:
+            print(f"[CG-API] DB missing/0-byte, NOT creating new file: {message[:120]}", flush=True)
+            return None
+        now = time.time()
+        con = sqlite3.connect(str(db), timeout=int(CG_CFG.get("db", {}).get("timeout_sec", 10)))
+        try:
+            con.execute(
+                "INSERT INTO cg_errors (time, tool, std, level, message, status, error_code, request_id, stack, time_ns) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (now, tool, std, level, message, status, error_code, request_id, stack, time.time_ns()),
+            )
+            con.commit()
+        finally:
+            con.close()
+    except Exception as e2:
+        print(f"[CG-API] log_error_v2 failed: {e2} | original: {message[:120]}", flush=True)
+    return None

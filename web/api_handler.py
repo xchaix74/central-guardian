@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CG API Handler - BaseHTTPRequestHandler routing only, no business logic.
 Split from web/api.py v2.0.1, no logic stripped.
-Logic lives in api_common / api_health / api_search / api_fetch.
+Logic lives in api_common / api_health / api_search / api_fetch / api_errors.
 English only in code, comments, logs.
 """
 from __future__ import annotations
@@ -13,13 +13,22 @@ from urllib.parse import urlparse, parse_qs
 from api_common import ROOT, WEB_DIR, _reload_config_if_changed, _check_token, log_error, validate_specs
 from api_health import health_payload, config_payload, stats_payload
 from api_search import lookup_result, search_result
-from api_fetch import queue_rows, error_rows, backup_rows, fetch_status_result, start_fetch_job
+from api_fetch import queue_rows, backup_rows, fetch_status_result, start_fetch_job
+from api_errors import list_errors, get_error, mark_resolved, errors_to_text
 
 class H(BaseHTTPRequestHandler):
     def _send(self, obj, code=200):
         b = json.dumps(obj, indent=2).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _send_text(self, text, code=200):
+        b = text.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -66,7 +75,21 @@ class H(BaseHTTPRequestHandler):
         return self._send(queue_rows())
 
     def _handle_errors(self, u):
-        return self._send(error_rows())
+        q = parse_qs(u.query)
+        return self._send(list_errors(limit=int(q.get("limit", ["50"])[0]), tool=q.get("tool", [""])[0], error_code=q.get("error_code", [""])[0], status=q.get("status", [""])[0], since=q.get("since", [""])[0]))
+
+    def _handle_error_one(self, u):
+        eid = u.path.rsplit("/", 1)[-1]
+        r = get_error(eid)
+        if not r:
+            return self._send({"error": "not found"}, 404)
+        return self._send(r)
+
+    def _handle_errors_download(self, u):
+        q = parse_qs(u.query)
+        ids_raw = q.get("ids", [""])[0]
+        ids = [x.strip() for x in ids_raw.split(",") if x.strip()]
+        return self._send_text(errors_to_text(ids))
 
     def _handle_backups(self, u):
         out = backup_rows()
@@ -100,8 +123,12 @@ class H(BaseHTTPRequestHandler):
             return self._handle_search(u)
         if u.path == "/api/queue":
             return self._handle_queue(u)
+        if u.path == "/api/errors/download":
+            return self._handle_errors_download(u)
         if u.path == "/api/errors":
             return self._handle_errors(u)
+        if u.path.startswith("/api/errors/") and u.path.count("/") == 3:
+            return self._handle_error_one(u)
         if u.path == "/api/backups":
             return self._handle_backups(u)
         if u.path == "/api/fetch-status":
@@ -112,6 +139,13 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         _reload_config_if_changed()
+        u = urlparse(self.path)
+        if u.path.startswith("/api/errors/") and u.path.endswith("/resolve"):
+            eid = u.path.split("/")[3]
+            ok = mark_resolved(eid)
+            if not ok:
+                return self._send({"error": "not found"}, 404)
+            return self._send({"ok": True, "id": int(eid), "status": "RESOLVED"})
         if self.path in ("/api/scan", "/api/repair", "/api/fetch"):
             if not _check_token(self):
                 return self._send({"error": "unauthorized, missing or invalid X-CG-Token", "error_code": "UNAUTHORIZED"}, 401)
