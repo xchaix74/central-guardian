@@ -115,7 +115,7 @@ async function loadErrors() {
   const el = document.getElementById("errors");
   el.innerHTML = "Loading…";
   try {
-    const e = await j("./api/errors").catch(() => null);
+    const e = await j("./api/errors?status=OPEN&limit=50").catch(() => null);
     if (e && e.length) {
       el.innerHTML = e.map(x => `<div class="err"><b>${esc(x.tool || "")} ${x.std ? "— " + esc(x.std) : ""}</b> ${pill(x.level)}<p>${esc(x.message || "")}</p><p class="muted">${x.time ? new Date(x.time * 1000).toLocaleString("en-GB") : ""} • Status: ${esc(x.status || "OPEN")}</p></div>`).join("");
     } else { el.innerHTML = "<p class='muted'>No recent errors.</p>"; }
