@@ -180,3 +180,98 @@ CG is HA - Highly Available, Always Available. No timeout. Serve all until finis
 ### Install - 2026-12-04
 
 - `./scripts/dev.sh install` OK. Selftest OK. Version 3.0.0. Pool 510 files, 70.315 / 200 GB. Errors 0, OPEN 0.
+
+## Docker Compose - How to run CG with DC
+
+Use `dev.sh install` for building. Use DC for running. Do NOT use `docker compose up -d` to rebuild after Dockerfile change. Use it only to restart an existing container.
+
+### Option A - CG alone (for new users, copy-paste ready)
+
+Create a folder, put this as `docker-compose.yml` inside it, then run `docker compose up -d`.
+
+```yaml
+services:
+  central-guardian:
+    image: xchaix74/central-guardian:300
+    container_name: central-guardian
+    restart: unless-stopped
+    ports:
+      - 8440:8440
+    volumes:
+      - ./cg-cache/pool:/pool:rw
+      - ./central-guardian-db:/app/db
+    environment:
+      - PORT=8440
+      - HOST=0.0.0.0
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8440/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          memory: 512M
+
+Show less
+Then check: curl http://127.0.0.1:8440/api/health must say connection ok, version 3.0.0.
+
+Option B - CG inside a central DC with many services
+Copy only the central-guardian: service below into your existing docker-compose.yml. Do NOT copy other services from anyone else. Paths are relative to the folder that holds your central docker-compose.yml.
+
+YAML
+central-guardian:
+  image: xchaix74/central-guardian:300
+  container_name: central-guardian
+  restart: unless-stopped
+  ports:
+    - 8440:8440
+  volumes:
+    - ./cg-cache/pool:/pool:rw
+    - ./central-guardian/db:/app/db
+  environment:
+    - PORT=8440
+    - HOST=0.0.0.0
+    - PYTHONUNBUFFERED=1
+    - CG_API_TOKEN=${CG_API_TOKEN}
+  networks:
+    - ai-network
+  healthcheck:
+    test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8440/api/health', timeout=5)"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 10s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+  deploy:
+    resources:
+      limits:
+        cpus: '2.0'
+        memory: 2G
+      reservations:
+        memory: 512M
+
+Show less
+Then run only CG: docker compose up -d central-guardian.
+
+DC rules - must follow
+1 CG = 1 pool, 1 port 8440. Do NOT run 2 CG on the same pool folder.
+Pool volume must be :rw. If pool is :ro, health says writable: false and fetch fails.
+DB volume must be ./central-guardian/db:/app/db or your own DB folder. DB is light index only, pool is source of truth.
+LAN only. Do NOT open port 8440 to public internet without firewall / token.
+CG_API_TOKEN is optional. If you set it in .env, keep .env private, never commit. .gitignore already blocks .env.
+If central DC has a broken service (for example a service with neither image nor build context), docker compose up -d central-guardian may fail to parse the whole file. In that case fix that service first, or start CG alone with Option A, or use docker run fallback from dev.sh.
