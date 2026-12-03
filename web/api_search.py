@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """CG API Search - cg-lookup engine + lookup + search handlers logic.
-Split from web/api.py v2.0.1, no logic stripped, no logic changed.
+Centralized DB: this file MUST NOT call sqlite3.connect.
+It reads through db_read from api_common.
 English only in code, comments, logs.
 """
 from __future__ import annotations
 import re
-import sqlite3
 from pathlib import Path
 from urllib.parse import parse_qs
 import importlib.util as _ilu
-from api_common import _check_rate_limit, _check_token, _pool_dir, _db_path
+from api_common import _check_rate_limit, _check_token, _pool_dir, db_read
 
 _CG_LOOKUP = None
 _CG_LOOKUP_TRIED = False
@@ -150,17 +150,13 @@ def search_result(handler, u):
             pass
     if pool_rows:
         return pool_rows, 200
-    db = _db_path()
-    if db is None:
-        return [], 200
-    con = sqlite3.connect(str(db))
     try:
-        rows = con.execute(
+        rows = db_read(
             "SELECT path, checksum AS sha256, size, status FROM cg_files WHERE path LIKE ? OR name LIKE ? OR original LIKE ? LIMIT 100",
             (f"%{q}%", f"%{q}%", f"%{q}%"),
-        ).fetchall()
-    finally:
-        con.close()
+        )
+    except Exception:
+        return [], 200
     return rows, 200
 
 if __name__ == "__main__":

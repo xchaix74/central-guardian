@@ -15,9 +15,22 @@ from pathlib import Path
 CG_ROOT = Path(__file__).resolve().parent.parent
 ROOT = CG_ROOT  # CG project root (config.yaml, prompts/, templates/, backups/ live here)
 
+DEFAULT_CONFIG = {
+    "ollama_url": "http://127.0.0.1:11434",
+    "keep_alive": "5m",
+    "temperature": "0.1",
+    "backup_dir": "backups",
+    "model": "qwen2.5-coder:14b",
+    "fallback_model": "qwen2.5-coder:7b",
+    "third_model": "deepseek-coder-v2:16b",
+}
+
 def load_config():
-    cfg = {}
+    cfg = dict(DEFAULT_CONFIG)
     cfg_path = ROOT / "config.yaml"
+    if not cfg_path.exists():
+        print(f"[cg-rewrite-ai] WARN: config not found: {cfg_path.name}, using built-in defaults.")
+        return cfg
     for line in cfg_path.read_text().splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -50,13 +63,12 @@ def extract_code_block(text):
         return None
     return text[first_nl + 1:end].rstrip() + "\n"
 
-
 SCAN_NAMES = ["scripts/dev.sh", "dev.sh", "Dockerfile", "Dockerfile.dev", "docker-compose.yml", "compose.yml", "requirements.txt", "pyproject.toml", "setup.py", "package.json", "package-lock.json", "go.mod", "Cargo.toml", "CMakeLists.txt", ".dockerignore"]
 
 def do_scan(folder):
     base = Path(folder)
     if not base.is_absolute():
-        base = ROOT / folder
+        base = Path.cwd() / folder
     print(f"[cg-rewrite-ai][scan] Project: {base}")
     for name in SCAN_NAMES:
         f = base / name
@@ -131,16 +143,25 @@ def main():
         return 1
 
     original = target.read_text()
+    if not prompt_path.exists():
+        print(f"[cg-rewrite-ai] ERROR: prompt not found: {prompt_path}")
+        print("[cg-rewrite-ai] Check prompts/ folder in CG root. Original file NOT changed.")
+        return 1
     prompt_text = prompt_path.read_text()
     print(f"[cg-rewrite-ai] Fail: {target}")
     print(f"[cg-rewrite-ai] Original size: {len(original)} bytes")
 
-    # Backup is mandatory - if backup fails, stop.
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup_path = backup_dir / f"{target.name}.before-ai-{stamp}.bak"
-    backup_path.write_text(original)
-    print(f"[cg-rewrite-ai] Backup: {backup_path}")
+    # Backup is mandatory for real write only. Dry-run must not write anything.
+    backup_path = None
+    if not args.dry_run:
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = backup_dir / f"{target.name}.before-ai-{stamp}.bak"
+        backup_path.write_text(original)
+        print(f"[cg-rewrite-ai] Backup: {backup_path}")
+    else:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        print("[cg-rewrite-ai] Dry-run: no backup, no write.")
 
     models = []
     if args.model:
@@ -217,7 +238,8 @@ def main():
 
     if new_content is None:
         print("[cg-rewrite-ai] ERROR: all models failed to return a new script. Original file NOT changed.")
-        print(f"[cg-rewrite-ai] Backup is at: {backup_path}")
+        if backup_path is not None:
+            print(f"[cg-rewrite-ai] Backup is at: {backup_path}")
         return 1
 
     if args.dry_run:

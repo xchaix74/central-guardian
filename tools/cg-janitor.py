@@ -3,7 +3,7 @@
 CG Janitor - OWNER delete only. (CG 1.1)
 
 Language: English only (code, comments, logs).
-Chat with the owner is Malay, code is English - for 【entity-GitHub¦canonical_name=GitHub】 / DockerHub.
+Chat with the owner is Malay, code is English - for GitHub / DockerHub.
 
 Rules:
     1. Keep print for user to see + carbon-copy to DB.
@@ -20,10 +20,15 @@ Rules:
     10. Delete ONLY wheel / archive files (.whl, .tar.gz, .zip) inside the pool.
       NEVER delete .body files, hash-named files with no wheel extension,
       or anything outside the pool. A .body file may belong to another file.
+    11. cg_errors prune: delete ONLY status RESOLVED older than
+      janitor.errors_delete_days from config. NEVER delete OPEN rows,
+      any age. Unread / unresolved errors survive until owner reads
+      and resolves them.
 
 Thresholds (from YAML janitor section, defaults per agreement):
   Small 0-100 MB: DELETE 30 days.
   Large >100 MB: DELETE 90 days.
+  Errors: DELETE RESOLVED only, older than errors_delete_days (default 90).
 """
 import sqlite3
 import time
@@ -130,6 +135,7 @@ def main():
         dry = bool(j.get("dry_run_first", True))
         small_del = float(j.get("small_delete_days", 30))
         big_del = float(j.get("large_delete_days", 90))
+        errors_del = float(j.get("errors_delete_days", 90))
         now = time.time()
         db = _db_path_for()
         con = sqlite3.connect(str(db), timeout=int(CG_CFG.get("db", {}).get("timeout_sec", 10)))
@@ -213,9 +219,13 @@ def main():
                     continue
             if not dry:
                 con.commit()
-                # DB bloat: prune old cg_errors + VACUUM
+                # DB bloat: prune cg_errors - RESOLVED only, older than config.
+                # OPEN rows are NEVER deleted here, any age.
                 try:
-                    con.execute("DELETE FROM cg_errors WHERE time < ?", (now - 90 * 86400,))
+                    con.execute(
+                        "DELETE FROM cg_errors WHERE status = 'RESOLVED' AND time < ?",
+                        (now - errors_del * 86400,),
+                    )
                     con.commit()
                     con.execute("VACUUM")
                 except Exception as e_vac:

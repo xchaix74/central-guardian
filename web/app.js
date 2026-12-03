@@ -27,6 +27,9 @@ function showTab(name, btn) {
   if (name === "errors") loadErrors();
   if (name === "health") { loadHealth(); loadBackups(); }
   if (name === "janitor") loadJanitor();
+  if (name === "balloon") loadBalloon();
+  if (name === "fairshare") loadFairshare();
+  if (name === "charts") loadMetrics();
 }
 function updateGauge(total, cap, pct) {
   const arc = document.getElementById("gaugeArc");
@@ -43,12 +46,62 @@ function updateGauge(total, cap, pct) {
   if (txt) txt.textContent = total + " / " + cap + " GB";
   if (lbl) lbl.textContent = pct >= 90 ? "CRITICAL - over 90% of cap" : pct >= 70 ? "WARNING - over 70% of cap" : "OK - under 70% of cap";
 }
+
+async function loadAuthStatus() {
+  try {
+    const a = await j("./api/auth-status");
+    const el = document.getElementById("badgeAuth");
+    if (el) el.textContent = a.auth_enabled ? "ON - token needed" : "OFF - LAN open";
+  } catch (e) {}
+}
+async function loadBalloon() {
+  const out = document.getElementById("balloonOut");
+  const badge = document.getElementById("badgeBalloon");
+  try {
+    const b = await j("./api/balloon");
+    if (badge) badge.textContent = (b.current ?? "--") + " / " + (b.total_max ?? "--") + " workers";
+    if (out) out.innerHTML = `<div class="card"><b>Workers now: ${b.current} / ${b.total_max}</b><p>Normal: ${b.normal_workers} + Newcomer reserved: ${b.newcomer_reserved ? "yes" : "no"}</p><p>Grow when queue over ${b.grow_queue} for ${b.grow_seconds}s - Shrink after queue empty ${b.shrink_seconds}s</p><p class="muted">Grow 1 by 1, shrink 1 by 1. Never burst, never drop.</p></div>`;
+  } catch (e) { if (out) out.innerHTML = "<p class='muted'>Balloon endpoint not available.</p>"; }
+}
+async function loadFairshare() {
+  const out = document.getElementById("fairshareOut");
+  const badge = document.getElementById("badgeFair");
+  try {
+    const f = await j("./api/fairshare");
+    if (badge) badge.textContent = (f.active_clients ?? "--") + " clients, limit " + (f.fair_limit_per_client ?? "--") + " each";
+    if (out) out.innerHTML = `<div class="card"><b>Active clients: ${f.active_clients} - Fair limit per client: ${f.fair_limit_per_client} / ${f.total_workers} workers</b><p>Waiting small (1-2 specs): ${f.waiting_small} - Waiting big: ${f.waiting_big} - Seen clients: ${f.seen_clients}</p><p>Newcomer reserved: ${f.newcomer_reserved ? "yes" : "no"}</p><p class="muted">Running per client: ${esc(JSON.stringify(f.running || {}))}</p></div>`;
+  } catch (e) { if (out) out.innerHTML = "<p class='muted'>Fair share endpoint not available.</p>"; }
+}
+async function loadMetrics() {
+  const out = document.getElementById("metricsOut");
+  const badge = document.getElementById("badgeP");
+  try {
+    const m = await j("./api/metrics");
+    if (badge) badge.textContent = (m.p50_ms ?? "--") + " / " + (m.p90_ms ?? "--") + " / " + (m.p99_ms ?? "--") + " ms";
+    if (!out) return;
+    if (!m.samples) { out.innerHTML = "<p class='muted'>No samples yet. Load the page a few times, then Refresh charts.</p>"; return; }
+    const maxV = Math.max(m.p99_ms || 1, m.avg_ms || 1, 1);
+    const bar = (label, val, cls) => `<div class="chart-row"><div class="chart-label"><span><b>${label}</b></span><span>${val} ms</span></div><div class="chart-track"><div class="chart-fill ${cls}" style="width:${Math.max(2, (val / maxV) * 100).toFixed(1)}%"></div></div></div>`;
+    const p90Cls = m.p90_ms > 5000 ? "bad" : m.p90_ms > 1000 ? "warn" : "";
+    const p99Cls = m.p99_ms > 10000 ? "bad" : m.p99_ms > 2000 ? "warn" : "";
+    let html = `<div class="card"><b>Samples: ${m.samples} - Avg: ${m.avg_ms} ms - Min: ${m.min_ms} ms - Max: ${m.max_ms} ms</b><p class="muted">Uptime: ${m.uptime_sec} s - Last 1000 requests only.</p></div>`;
+    html += bar("P50 median", m.p50_ms, "");
+    html += bar("P90", m.p90_ms, p90Cls);
+    html += bar("P99", m.p99_ms, p99Cls);
+    html += bar("Average (for comparison only)", m.avg_ms, "");
+    const eps = Object.entries(m.by_endpoint || {}).sort((a, b) => b[1].samples - a[1].samples).slice(0, 10);
+    if (eps.length) html += "<h3>By endpoint</h3><table><tr><th>Endpoint</th><th>Samples</th><th>P50</th><th>P90</th><th>P99</th></tr>" + eps.map(([ep, v]) => `<tr><td><code>${esc(ep)}</code></td><td>${v.samples}</td><td>${v.p50_ms} ms</td><td>${v.p90_ms} ms</td><td>${v.p99_ms} ms</td></tr>`).join("") + "</table>";
+    out.innerHTML = html;
+  } catch (e) { if (out) out.innerHTML = "<p class='muted'>Metrics endpoint not available.</p>"; }
+}
 async function load() {
+
   try {
     const h = await j("./api/health");
     const s = await j("./api/stats").catch(() => null);
     const tkEl = document.getElementById("tokenInput");
     if (tkEl && !tkEl.value) { try { tkEl.value = localStorage.getItem("cg_token") || ""; } catch (e) {} }
+    loadAuthStatus(); loadBalloon(); loadFairshare(); loadMetrics();
     document.getElementById("conn").textContent = "● Connected — DB " + (h.db && h.db.files || 0) + " files";
     const total = h.total_gb || 0, cap = h.cap_gb || 200;
     const pct = h.cap_pct || 0;

@@ -1,13 +1,26 @@
-# CG config v2.1.0 merged - SATU fail saja
+# CG config v3.0.0 merged - SATU fail saja
 # Pool baru + bahagian lama yang masih dipakai fetch / api
 cg:
-  version: "2.1.0"
+  version: "3.0.0"
   name: "central-guardian"
 
 http:
   host: "0.0.0.0"
   port: 8440
   workers: 1
+
+# Balloon Worker v300 - Langkah 1, logik siap, wiring seterusnya sambil v300 hidup
+# Start 1, grow 1 by 1 bila queue panjang, shrink 1 by 1 lepas queue kosong 30 saat.
+# Total balloon = N + 1, N = normal workers, +1 = newcomer worker yang tidak disentuh brutal.
+# Auto formula: Total max = threads - reserve, N = Total max - 1. Contoh 12 threads, reserve 4 = 7 + 1 = 8.
+# Reserve default 4: 1 OS + 1 Docker + 1 DB pool + 1 emergency.
+balloon:
+  max_mode: "auto"
+  max_manual: 8
+  reserve_threads: 4
+  grow_queue: 5
+  grow_seconds: 2
+  shrink_seconds: 30
 
 pool:
   pool_dir: "pool"
@@ -81,3 +94,23 @@ shared_models:
   whisper_medium_used_by: [melo, dia2, whisper, cikgusayang]
   xtts_v2_size: 2G
   xtts_v2_used_by: [xtts, cikgusayang]
+
+# Auth v300 Fasa B - 1 client token sahaja.
+# auth_enabled false = LAN terbuka, tanpa token. True = mesti ada X-CG-Token sama dengan client_token.
+# Token dalam config ini sahaja, bukan dalam dev.sh / Dockerfile. Web kekal read-only.
+auth:
+  auth_enabled: false
+  client_token: ""
+
+# Janitor v300 - single source for janitor thresholds.
+# small_delete_days: wheel files 0-100 MB, age >= this are DELETE candidates.
+# large_delete_days: wheel files >100 MB, age >= this are DELETE candidates.
+# errors_delete_days: cg_errors prune age. Janitor deletes ONLY status RESOLVED
+# older than this. OPEN rows are NEVER deleted by janitor, any age, so unread
+# errors survive until owner reads and resolves them. Resolved rows are
+# normally deleted immediately by mark_resolved, so this prune is a safety net.
+janitor:
+  dry_run_first: true
+  small_delete_days: 30
+  large_delete_days: 90
+  errors_delete_days: 90

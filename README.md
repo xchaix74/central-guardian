@@ -1,6 +1,12 @@
-# Central Guardian (CG) v2.1.0
+# Central Guardian (CG) v3.0.0
 
-> Version source is Dockerfile only: ARG CG_VERSION=2.1.0. scripts/dev.sh is a generic installer, it reads CG_VERSION from Dockerfile, it stores no version itself. To bump version, change 1 place in Dockerfile.
+## Ringkasan Eksekutif (Bahasa Melayu)
+
+Central Guardian (CG) ialah "waiting breaker" untuk developer. Dulu tunggu 3000s tanpa CG, sekarang 3s dengan CG sebab fail sudah ada dalam pool. Prinsip CG: 1 pool, 1 guardian, pool 1 folder flat, nama fail asal + checksum. DB cuma indeks ringan, boleh bina semula dari pool.
+
+v3.0.0 ialah versi HA yang sudah dibuktikan dengan ujian brutal Siri 4: 4,500,000 request, 4,500,000 berjaya, 0 gagal, 0 timeout. Janitor tidak lagi padam error ikut masa semata-mata. Error yang belum dibaca / belum selesai dikekalkan, walau berapa lama pun. Hanya yang sudah dibaca dan selesai saja dipadam. Had umur 90 hari untuk error yang sudah selesai kini duduk dalam config, bukan hardcode dalam kod.
+
+> Version source is Dockerfile only: ARG CG_VERSION=3.0.0. scripts/dev.sh is a generic installer, it reads CG_VERSION from Dockerfile, it stores no version itself. To bump version, change 1 place in Dockerfile.
 > Central Guardian is a "waiting breaker" for developers. Without CG, a build takes 3000s waiting for repeated downloads. With CG, 3s because files are already in the pool. 1 pool, 1 guardian. Pool is 1 flat folder, filename carries its own checksum.
 
 Central Guardian is a local-first cache / guardian for builds. Local first as PRIMARY, internet as SECONDARY. Catch-and-release: builds borrow files via bind mount, never copy.
@@ -12,7 +18,8 @@ Central Guardian is a local-first cache / guardian for builds. Local first as PR
 | `2.0.0` | `127.0.0.1:8440` - localhost only | Safest, single user on server only. Use SSH tunnel `ssh -L 8440:127.0.0.1:8440 chai@node1` to open from laptop. |
 | `2.0.1` | `0.0.0.0:8440` - LAN | Work from dev laptop in same LAN. Open direct `http://192.168.100.20:8440/` without SSH tunnel. |
 | `2.1.0` | `0.0.0.0:8440` - LAN | Same as 2.0.1, plus HA queue, 1000/1000 brutal pass, errors CRUD, checkpoint, monitor. Recommended for all. |
-| `latest` | Same as `2.1.0` now | Want newest only. |
+| `3.0.0` | `0.0.0.0:8440` - LAN | Same as 2.1.0, plus centralized DB, 14-column errors, janitor RESOLVED-only prune, brutal Siri 4 4.5M PASS. Recommended for all. |
+| `latest` | Same as `3.0.0` now | Want newest only. |
 
 Warning: once opened to LAN, anyone in same network can open CG page. Do NOT open port 8440 to public internet without firewall / token.
 
@@ -20,11 +27,11 @@ Warning: once opened to LAN, anyone in same network can open CG page. Do NOT ope
 
 You are 1 person, 1 laptop, 1 server.
 
-1. Pull `central-guardian:2.1.0` or `xchaix74/central-guardian:2.1.0`.
+1. Pull `central-guardian:3.0.0` or `xchaix74/central-guardian:3.0.0`.
 2. Run 1 container, 1 port only: `8440`.
 3. Keep pool outside repo: `../cg-cache/pool/`. DB inside repo: `db/central.db`.
 4. Build with `./scripts/dev.sh install` in your project. dev.sh asks CG first. CG up = use pool. CG down = build from internet (bootstrap).
-5. Check health: `curl http://127.0.0.1:8440/api/health` must say `connection ok`, `version 2.1.0`.
+5. Check health: `curl http://127.0.0.1:8440/api/health` must say `connection ok`, `version 3.0.0`.
 6. Do NOT run sub files directly. Run `web/api.py` only. Dockerfile CMD is `python3 web/api.py` only.
 
 ## Guide 2 - Department / University
@@ -44,10 +51,10 @@ You run CG for a department, lab, or university. Many students, 1 shared pool.
 You run CG for a company, many teams, many projects, uptime matters.
 
 1. HA first: CG is HA - Highly Available, Always Available. No timeout. Serve all until finish. Queue is FIFO, never drop. Slow is OK, timeout is NOT OK, fail / rejected is NOT OK.
-2. v2.1.0 HA proof: brutal test 1000 concurrent, 1000 success, 0 fail, 0 timeout, 0 retry. v2.0.1 was 613 / 387 / 0. See `docs/BRUTAL-TEST.md`.
+2. v3.0.0 HA proof: brutal test Siri 4, 500k + 1M = 4,500,000 success, 0 fail, 0 timeout. v2.1.0 was 1000 / 0 / 0. See `docs/BRUTAL-TEST.md`.
 3. 1 pool, 1 guardian, 1 port `8440`. Do NOT run 2 CG on same pool. If you need 2 sites, use 2 separate pools, sync by copy, never share 1 pool folder.
 4. Checkpoint: every 1000 records, CG writes `cg_checkpoints` to DB. If killed mid 10k / 100k, last checkpoint shows done count. Resume from there, do not start from 0.
-5. Monitor: run `test/brutal/monitor.py --out monitor.csv --duration 120` during load test. It saves 1 row per second: time, time_ns INTEGER, cpu_pct, mem_mb, mem_pct, sockets. Charts / gauges are v3.0.0, v2.1.0 saves CSV only.
+5. Monitor: run `test/brutal/monitor.py --out monitor.csv --duration 120` during load test. It saves 1 row per second: time, time_ns INTEGER, cpu_pct, mem_mb, mem_pct, sockets. Charts / gauges are planned, v3.0.0 saves CSV only.
 6. Audit: `cg-custodian.py --dry-run` then `--apply`. `cg-pool-verify.py` checks checksums. DB stores name, size, mtime, status only. No SHA in DB.
 7. Token: `/api/config`, `/api/scan`, `/api/repair`, `/api/fetch` require `X-CG-Token`. Keep `.cg-token` file private, never commit.
 
@@ -128,7 +135,7 @@ Root cg-config.yaml is old v1.1, do not use.
 Status - 2026-12-01
 Pool: 510 files, 70.315 GB, audit OK 510, bad checksum 0.
 DB: db/central.db, light index only, rebuilt from pool.
-Web: v2.1.0 LAN 0.0.0.0:8440, brutal 1000/1000, 0 fail, 0 timeout.
+Web: v3.0.0 LAN 0.0.0.0:8440, brutal Siri 4 4,500,000/4,500,000, 0 fail, 0 timeout.
 Dockerfile + scripts/dev.sh + central docker-compose.yml all use db/ and ../cg-cache/pool/.
 
 Questions
@@ -139,3 +146,37 @@ GFGF @ 2GF - "I got free, I give free". See LICENSE.
 
 Principle - CG is HA
 CG is HA - Highly Available, Always Available. No timeout. Serve all until finish.
+
+## Findings - 2026-12-04 (v3.0.0)
+
+### Brutal Siri 4 - 4,500,000 PASS
+
+- 500k simulasi: 500,000 success, 0 fail, 0 timeout, retry 205,331
+- 500k brutal: 500,000 success, 0 fail, 0 timeout, retry 324,872
+- 500k control: 500,000 success, 0 fail, 0 timeout, retry 1,724,959
+- 1M simulasi: 1,000,000 success, 0 fail, 0 timeout, retry 312,288
+- 1M brutal: 1,000,000 success, 0 fail, 0 timeout, retry 654,802
+- 1M control: 1,000,000 success, 0 fail, 0 timeout, retry 3,591,764
+- Total 500k + 1M: 4,500,000 success, 0 fail, 0 timeout. With early 100k Siri 4, total 4,800,000.
+- Control mode has highest retry by design: controlled source ports, round-robin within available ports. Retry is not fail. All requests eventually succeed. PASS means all succeed, slow is OK.
+
+### Janitor - RESOLVED only
+
+- Before: `DELETE FROM cg_errors WHERE time < now - 90 * 86400`. Hardcoded 90, deleted by age only. OPEN unread errors older than 90 days were deleted before owner could read them.
+- After: `DELETE FROM cg_errors WHERE status = 'RESOLVED' AND time < now - errors_delete_days * 86400`. `errors_delete_days` lives in `config/cg-config.yaml` under `janitor:` section, default 90. OPEN rows are never deleted by janitor, any age.
+- Resolved rows are normally deleted immediately by `mark_resolved` in `api_errors.py`, so janitor prune is a safety net only.
+- Verified with temp DB: OPEN 100 days survives, RESOLVED 100 days deleted, RESOLVED 10 days survives.
+
+### api_fetch - 14 columns
+
+- Before: `error_rows()` SELECT 6 columns only.
+- After: SELECT 14 columns, same as `api_errors.py`: id, time, tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns.
+
+### Config - janitor section added
+
+- Before: no `janitor:` section in `config/cg-config.yaml`. Janitor used defaults + hardcoded 90.
+- After: `janitor: dry_run_first: true, small_delete_days: 30, large_delete_days: 90, errors_delete_days: 90`.
+
+### Install - 2026-12-04
+
+- `./scripts/dev.sh install` OK. Selftest OK. Version 3.0.0. Pool 510 files, 70.315 / 200 GB. Errors 0, OPEN 0.

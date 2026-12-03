@@ -2,6 +2,58 @@
 
 Ringkasan eksekutif (BM): CG ialah "waiting breaker" untuk developer. Dulu tunggu 3000s tanpa CG, sekarang 3s dengan CG guna Dockerfile, dev.sh, pip biasa. V2.0.0 kunci 1 pool, 1 guardian, pool flat, nama fail asal + checksum. DB cuma indeks ringan, boleh bina semula dari pool. V2.0.1 buka web ke LAN, tambah nota Ollama + dev.sh, betulkan favicon dan errors lama.
 
+
+## [3.0.0] - 2026-12-04
+
+Ringkasan eksekutif (BM): v3.0.0 betulkan janitor supaya tidak lagi padam error yang belum dibaca, samakan api_fetch jadi 14 lajur, dan buktikan HA dengan ujian brutal Siri 4 sebanyak 4,500,000 request semuanya berjaya.
+
+### Brutal Siri 4 - 4,500,000 PASS
+
+- 500k simulasi: 500,000 success, 0 fail, 0 timeout, retry 205,331
+- 500k brutal: 500,000 success, 0 fail, 0 timeout, retry 324,872
+- 500k control: 500,000 success, 0 fail, 0 timeout, retry 1,724,959
+- 1M simulasi: 1,000,000 success, 0 fail, 0 timeout, retry 312,288
+- 1M brutal: 1,000,000 success, 0 fail, 0 timeout, retry 654,802
+- 1M control: 1,000,000 success, 0 fail, 0 timeout, retry 3,591,764
+- Total 500k + 1M: 4,500,000 success, 0 fail, 0 timeout. With early 100k Siri 4, total 4,800,000.
+- Control mode has highest retry by design: controlled source ports, round-robin within available ports. Retry is not fail. All requests eventually succeed. PASS means all succeed, slow is OK.
+- Verified by re-reading raw JSON reports: `report-v300-*-siri4.json`, counts match notes 100%.
+
+### Janitor - RESOLVED only, 90 days in config
+
+- Before: `DELETE FROM cg_errors WHERE time < now - 90 * 86400`. Hardcoded 90, deleted by age only. OPEN unread errors older than 90 days were deleted before owner could read them.
+- After: `DELETE FROM cg_errors WHERE status = 'RESOLVED' AND time < now - errors_delete_days * 86400`.
+- `errors_delete_days` lives in `config/cg-config.yaml` under new `janitor:` section: `dry_run_first: true, small_delete_days: 30, large_delete_days: 90, errors_delete_days: 90`.
+- OPEN rows are never deleted by janitor, any age. Unread / unresolved errors survive until owner reads and resolves them.
+- Resolved rows are normally deleted immediately by `mark_resolved` in `api_errors.py`, so janitor prune is a safety net only.
+- Verified with temp DB: OPEN 100 days survives, RESOLVED 100 days deleted, RESOLVED 10 days survives.
+
+### api_fetch - 14 columns consistent
+
+- Before: `error_rows()` in `web/api_fetch.py` SELECT 6 columns only.
+- After: SELECT 14 columns, same as `api_errors.py`: id, time, tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns.
+
+### Centralized DB + errors 14 columns (v300 base)
+
+- Single DB access via `db_open` / `db_read` in `api_common.py`. No direct `sqlite3.connect` in web files.
+- `cg_errors` 14 columns + indexes. `log_debug` standard name, no alias. `api_handler` 1 debug row at end only.
+- `tools/cg.py` English output. DB prune 3.0G to 484K with indexes. `cg_debug` table created.
+- `brutal-test.py` Errno 99 retry. Control mode: controlled source ports, round-robin within available ports.
+
+### Install - 2026-12-04
+
+- `./scripts/dev.sh install` OK. Selftest OK. Version 3.0.0. Pool 510 files, 70.315 / 200 GB (35.2%). Errors 0, OPEN 0.
+- DockerHub: `xchaix74/central-guardian:300` + `latest` from image `db17208e5580`. 【entity-GitHub¦canonical_name=GitHub】 tag `300`.
+
+### Files changed for v3.0.0
+
+- `config/cg-config.yaml` - new `janitor:` section.
+- `tools/cg-janitor.py` - RESOLVED-only prune, config age.
+- `web/api_fetch.py` - error_rows 14 columns.
+- `README.md` - BM executive summary on top, rest English, Findings 2026-12-04.
+- `CHANGELOG.md` - this section.
+- `web/api_common.py`, `web/api_handler.py`, `web/api_errors.py`, `Dockerfile`, `tools/cg.py`, `tools/cg-db-rebuild.py`, `tools/cg-log.py`, `test/brutal/brutal-test.py` - v300 base fixes.
+
 ## [2.0.1] - 2026-12-01
 
 ### LAN - Web Boleh Buka Dari Laptop Dev

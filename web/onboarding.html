@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central Guardian - Onboarding</title>
+<style>
+body{margin:0;background:#0f1115;color:#e8eaf0;font-family:system-ui,Arial,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid #222}
+header b{font-size:20px} header b i{color:#2ecc71;font-style:normal}
+.wrap{max-width:900px;margin:0 auto;padding:20px}
+.card{background:#181b22;border:1px solid #2a2e3a;border-radius:12px;padding:16px;margin:14px 0}
+.card h2{margin:0 0 8px;font-size:18px}
+.card p{color:#c8ccd6;font-size:14px;line-height:1.6}
+code{background:#222;padding:2px 6px;border-radius:4px;font-size:13px}
+pre{background:#0f1115;border:1px solid #2a2e3a;border-radius:8px;padding:12px;overflow-x:auto;font-size:13px;line-height:1.6;color:#e8eaf0}
+a.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#2ecc71;color:#000;font-weight:700;text-decoration:none;margin:4px 8px 4px 0}
+a.btn2{display:inline-block;padding:10px 16px;border-radius:8px;background:#2a2e3a;color:#fff;font-weight:700;text-decoration:none;margin:4px 8px 4px 0}
+.muted{color:#9aa0ad;font-size:13px}
+</style></head>
+<body>
+<header><b>central-<i>guardian</i></b> <span class="muted">Onboarding - v300</span></header>
+<div class="wrap">
+  <div class="card"><h2>Apa itu Central Guardian?</h2>
+  <p>1 pool, 1 guardian. Pool ialah 1 folder rata untuk wheels / models / cache.<br>
+  DB ialah indeks ringan sahaja - nama, saiz, mtime, status.<br>
+  Local dulu, internet kemudian. Catch and release - pinjam fail, jangan salin.<br>
+  1 client token sahaja. Web read-only. CG tidak pernah tinggal mati.</p>
+  <p><a class="btn2" href="/">Balik ke Dashboard</a></p></div>
+
+  <div class="card"><h2>1. Sambung dari node1 / node2 via CG_URL</h2>
+  <p>CG jalan di port <code>8440</code>. Dari laptop / node lain, guna LAN IP node1, bukan localhost.</p>
+  <pre>CG_URL=http://192.168.100.20:8440
+# node1 sendiri:
+CG_URL=http://127.0.0.1:8440
+# semak hidup atau tidak:
+curl $CG_URL/api/health</pre>
+  <p class="muted">Ganti 192.168.100.20 dengan LAN IP node1 awak. Jangan letak IP sebenar dalam log - masking akan sorok.</p></div>
+
+  <div class="card"><h2>2. Contoh curl</h2>
+  <pre># Health - tanpa token, selalu jawab
+curl $CG_URL/api/health
+
+# Config - tanpa token kalau auth OFF, dengan token kalau auth ON
+curl $CG_URL/api/config
+curl -H "X-CG-Token: TOKEN-ANDA" $CG_URL/api/config
+
+# Search - Exact ON tanpa token, Exact OFF perlu token
+curl "$CG_URL/api/search?q=torch&amp;exact=true"
+
+# Fetch - perlu token
+curl -X POST $CG_URL/api/fetch \
+  -H "X-CG-Token: TOKEN-ANDA" \
+  -H "Content-Type: application/json" \
+  -d '["numpy==2.0.0"]'
+
+# Balloon + Fair Share + Metrics - tanpa token, read-only
+curl $CG_URL/api/balloon
+curl $CG_URL/api/fairshare
+curl $CG_URL/api/metrics</pre></div>
+
+  <div class="card"><h2>3. Token - bila perlu, bila tidak</h2>
+  <p>Auth OFF (lalai) - LAN terbuka, tidak perlu token untuk baca.<br>
+  Auth ON - mesti hantar header <code>X-CG-Token: TOKEN-ANDA</code>, kalau tidak kena tolak 401.<br>
+  Token dalam <code>config/cg-config.yaml</code> sahaja. Jangan letak dalam dev.sh / Dockerfile / log.<br>
+  Scan / Repair / Fetch selalu perlu token, walau auth OFF - itu peraturan web.</p></div>
+
+  <div class="card"><h2>4. Download template</h2>
+  <p>Template ini fail sebenar dari server - bukan salinan lama. dev.sh generic, versi hanya dalam Dockerfile.</p>
+  <p><a class="btn" href="/download/dev.sh">Download dev.sh</a> <a class="btn" href="/download/Dockerfile">Download Dockerfile</a></p>
+  <pre># Cara guna template di projek baru:
+cp dev.sh ./scripts/dev.sh
+cp Dockerfile ./Dockerfile
+# Edit CONFIG di atas dev.sh sahaja - SERVICE_NAME, IMAGE_NAME, PORT
+# Versi hanya dalam Dockerfile ARG CG_VERSION
+./scripts/dev.sh install</pre></div>
+
+  <div class="card"><h2>5. CLI cg</h2>
+  <pre>python3 tools/cg.py status
+python3 tools/cg.py config
+python3 tools/cg.py queue
+python3 tools/cg.py logs
+python3 tools/cg.py restart
+python3 tools/cg.py help</pre>
+  <p class="muted">cg restart = docker restart sahaja, guna image lama. Nak kod / config baru = ./scripts/dev.sh install.</p></div>
+</div>
+</body></html>

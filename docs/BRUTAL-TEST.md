@@ -1,104 +1,118 @@
-# CG - BRUTAL TEST - Findings - v2.0.1
 
-CG v2.0.1 brutal test. 1, 10, 100, 1000 concurrent users.
-Patterns: same files, random different files.
-All timing in INTEGER ns.
+## Siri 3 v300 - 500k dan 1M - Analisa dari data mentah (results)
 
-## Summary - fill after all levels done
-- Level 1: LULUS - 1/1, avg 13918812 ns
-- Level 10: LULUS with queue - 10/10, avg 331050589 ns, max 1035891221 ns
-- Level 100: LULUS but SLOW - 100/100, avg 5605928179 ns, max 27431747523 ns
-- Level 1000: DONE - 375/1000 success, 625 timeout, avg 21857907757 ns, max 30051015824 ns
-- Did CG break? NO crash. Latency broke. Level 1000: 62.5 percent timeout.
-- What broke first? Queue. CG v2.0.1 uses 1 worker, single HTTPServer, not ThreadingHTTPServer. 1 request at a time. Level 1000 proves cap: 375 served in 30s, 625 timed out.
+Tarikh: 2026-12-03
+Sumber: test/brutal/results/v300/report-v300-*-random-*.json
+Kaedah: kira semula dari results per-request (index, start_ns, end_ns, duration_ns, status, code, error_reason, retry_count).
+Header JSON disemak dan sah: len(results)==users, recount status/code/error/sum_retry/max_retry sama 100% dengan header.
 
-## Test 1 - Level 1 - 1 user - same files
-- Date: 01/12/2026 17:00 MYT (Monday)
-- Users: 1, Pattern: same
-- Speed: health check only, no file download in this test
-- Duration: avg 13918812 ns, min 13918812 ns, max 13918812 ns, test total 14135092 ns
-- Success: 1 / 1, Fail: 0, Timeout: 0
-- Pool integrity after: OK 510 files, FAIL 0, total 70.315 GB, cap 35.2 percent
-- DB ok after: true, files 510
-- Health after: connection ok, version 2.0.1, pool writable true, db ok true
-- What broke: NOTHING
-- What did NOT break: CG health, DB, pool, web
-- Note: Baseline LULUS. 1 user, CG jawab 13.9ms. Report saved in test/brutal/report-1-same.json. Do NOT delete report.
+### Keputusan
 
-## Test 2 - Level 10 - 10 users - same files
-- Date: 01/12/2026 18:30 MYT (Monday)
-- Users: 10, Pattern: same
-- Speed: health check only, no file download in this test
-- Duration: avg 331050589 ns, min 13105441 ns, max 1035891221 ns, test total 1038152063 ns
-- Success: 10 / 10, Fail: 0, Timeout: 0
-- Pool integrity after: OK 510 files, FAIL 0, total 70.315 GB, cap 35.2 percent
-- DB ok after: true, files 510
-- Health after: connection ok, version 2.0.1, pool writable true, db ok true
-- What broke: NOTHING broke, but QUEUE seen. 7 users fast 13ms to 49ms, 3 users slow 1022ms to 1035ms. Avg rose 24x from Level 1 13.9ms to Level 10 331ms.
-- What did NOT break: CG health, DB, pool, web. All 10 got code 200.
-- Note: LULUS 10 concurrent. Queue signal for v3: need to check why last 3 queued. Report saved in test/brutal/report-10-same.json. Do NOT delete report.
+| Set | Success | Fail | Timeout | Kadar lulus | Verdict PASS (semua akhirnya success) |
+|---|---|---|---|---|---|
+| 500k simulasi | 500000 | 0 | 0 | 100% | PASS |
+| 1M simulasi | 1000000 | 0 | 0 | 100% | PASS |
+| 500k brutal | 211790 | 288210 | 0 | 42.36% | GAGAL |
+| 1M brutal | 588309 | 411691 | 0 | 58.83% | GAGAL |
+| 100k brutal (Siri 2, kira semula) | 57652 | 42348 | 0 | 57.65% | GAGAL |
 
-## Test 3 - Level 100 - 100 users - random files
-- Date: 01/12/2026 18:35 MYT (Monday)
-- Users: 100, Pattern: random
-- Speed: health check only, no file download in this test
-- Duration: avg 5605928179 ns, min 9433298 ns, max 27431747523 ns, test total 27453251812 ns
-- Success: 100 / 100, Fail: 0, Timeout: 0
-- Pool integrity after: OK 510 files, FAIL 0, total 70.315 GB, cap 35.2 percent
-- DB ok after: true, files 510
-- Health after: connection ok, version 2.0.1, pool writable true, db ok true
-- What broke: LATENCY broke, NOT crash. Avg rose 17x from Level 10 331ms to Level 100 5.6s. Max 27.4s for last 6 users. CG answers in serial batches, not true parallel. Queue groups seen at 1s, 1.2s, 1.4s, 2.7s, 3.7s, 5.4s, 7.6s, 8.6s, 14s, 15s, 27s.
-- What did NOT break: CG health, DB, pool, web. All 100 got code 200. No fail, no timeout.
-- Note: LULUS 100 concurrent but SLOW. For v3 must fix concurrency queue, else 150 students will wait 27s plus file download time. Report saved in test/brutal/report-100-random.json. Do NOT delete report.
+### Simulasi - bersih
 
-## Test 4 - Level 1000 - 1000 users - random files
-- Date: 01/12/2026 18:45 MYT (Monday)
-- Users: 1000, Pattern: random
-- Speed: health check only, no file download in this test
-- Duration: avg 21857907757 ns, min 15223844 ns, max 30051015824 ns, test total 30187920446 ns
-- Success: 375 / 1000, Fail: 0, Timeout: 625
-- Pool integrity after: OK 510 files, FAIL 0, total 70.315 GB, cap 35.2 percent
-- DB ok after: true, files 510
-- Health after: connection ok, version 2.0.1, pool writable true, db ok true
-- What broke: TIMEOUT broke, NOT crash. 62.5 percent timeout because queue longer than 30s client timeout. 1 worker can serve only 375 in 30s. Max 30.05s is client timeout cap, not CG time.
-- What did NOT break: CG health, DB, pool, web. CG still alive after 1000. No fail, only timeout.
-- Note: BASELINE v2.0.1 1 worker DONE. This is honest baseline for v3 comparison. After v3 Threading fix, re-run Level 1000 and compare success rate. Report saved in test/brutal/report-1000-random.json. Do NOT delete report.
+- 500k simulasi: retry0=481668 (96.33%), retry1=18332, retry2+=0. p50 duration success=14.19s, p90=30.28s, p99=41.83s.
+- 1M simulasi: retry0=961201 (96.12%), retry1=38799, retry2+=0. p50=14.31s, p90=30.13s, p99=39.76s.
+- p50/p90 hampir sama untuk 500k dan 1M - queue stabil, tidak merosot bila beban diganda.
 
-## Limitation - v2.0.1 - 1 worker, single HTTPServer
-- v2.0.1 supports 1 worker only.
-- Web server: python http.server HTTPServer, NOT ThreadingHTTPServer. 1 request at a time, rest queue.
-- Dockerfile CMD: python3 web/api.py, 1 process, no uvicorn, no gunicorn, no multi-worker.
-- Result from brutal test: Level 1 13.9ms, Level 10 331ms avg, Level 100 5.6s avg, 27.4s max. No crash, but latency grows with concurrent users.
-- For department use: 150 students will queue. Tell admin: v2.0.1 is OK for small class, NOT yet for 150 concurrent. Wait for v3 Threading fix.
+### Brutal - punca client Errno 99, bukan server
 
-## Conclusion for v3.0.0
-- Baseline v2.0.1 1 worker: Level 1 13.9ms, Level 10 331ms avg, Level 100 5.6s avg, Level 1000 375/1000 success, 625 timeout, 21.8s avg.
-- Fix worker first: ThreadingHTTPServer + raise FETCH_MAX_WORKERS. Then re-run Level 100 and Level 1000 and compare success rate vs this baseline.
-- Then token + web UI. Do NOT implement per-student quota.
+- Semua fail brutal adalah satu jenis sahaja, disahkan dari recount error_reason mentah:
+  URLError: <urlopen error [Errno 99] Cannot assign requested address>
+  100k: 42348, 500k: 288210, 1M: 411691. Tiada timeout, tiada 5xx, tiada 4xx.
+- Fail pertama muncul sangat awal: 100k delta=0.61s index=1487, 500k delta=2.19s index=1308, 1M delta=4.56s index=1285.
+  Port ephemeral client habis hampir serta-merta bila brutal hantar serentak, bukan server penat.
+- Fail mati cepat: fail p50 duration = 1.91s (100k), 1.87s (500k), 1.79s (1M).
+  Corak cuba buka sambungan, port tiada, terus gagal sebelum sampai ke server.
+- Success terseksa lama sebab retry tunggu port: success p50 = 51.65s (100k), 28.44s (500k), 361.35s (1M).
+  Success p90 = 226.55s (100k), 238.97s (500k), 1328.39s (1M). Success max = 1074s (500k), 2565s (1M).
+- Nota avg: header avg_duration_ns adalah purata SEMUA request (success+fail).
+  Purata success sahaja yang jujur untuk brutal: 92.50s (100k), 88.28s (500k), 589.64s (1M).
+  Purata fail sahaja: 15.64s (100k), 39.93s (500k), 8.57s (1M).
+- Taburan retry brutal: simulasi tiada retry >1. Brutal 500k retry3-9=172662, retry10-49=54699, retry50+=22.
+  Brutal 1M retry3-9=258034, retry10-49=52951, retry50+=23.
+- Fail ikut suku masa test: 500k Q0=84310 Q1=88463 Q2=78025 Q3=37412.
+  1M Q0=150597 Q1=110817 Q2=63583 Q3=86694. 100k Q0=23754 Q1=18594 Q2=0 Q3=0.
+  Fail paling banyak di awal, reda ke akhir. Kalau server rebah, fail patut makin banyak ke akhir.
+- 1M brutal lulus lebih tinggi dari 500k (58.83% vs 42.36%) sebab test 1M jalan lebih lama,
+  port TIME_WAIT sempat bebas dan recycle banyak pusingan.
 
-License: GFGF @ 2GF - I got free, I give free.
+### Verdict Siri 3
 
+- Simulasi: 2/2 PASS. CG sah layan 1.5 juta request beratur tanpa satu fail.
+- Brutal: 0/2 PASS ikut definisi semua akhirnya success, tapi punca sah dari data mentah
+  ialah client penguji kehabisan port ephemeral, bukan server CG gagal.
+- Server CG: 0 fail server dalam 2.3 juta request Siri 3. Semua yang sampai ke server pulang 200.
+- Tindakan: jangan ubah kod server sebab nombor brutal ini. Baiki cara uji -
+  asingkan Errno 99 sebagai client_port_exhausted, guna semula sambungan / keep-alive,
+  atau uji brutal dari 2 mesin, atau pecah kepada wave dengan rehat supaya port bebas.
 
-## Principle - CG is HA
-- CG is HA - Highly Available, Always Available. No timeout. Serve all until finish. Queue is FIFO, never drop.
-- Slow is OK, timeout is NOT OK. Test client must also have no timeout.
+### Siri 4 - Baiki brutal-test.py: retry Errno 99 (04/12/2026 01:00 MYT)
 
+Baiki: test/brutal/brutal-test.py baris 65 tambah "[Errno 99]" + "Cannot assign requested address" ke syarat retry.
+Sebelum: retry cuma Connection refused / reset / Errno 104 / 111 / Remote end closed. Errno 99 mati terus, sebab tu 411691 fail di 1M brutal Siri 3.
+Selepas: Errno 99 tunggu 100ms + cuba semula, ikut definisi PASS lambat OK, fail TIDAK OK. Server tidak diubah.
+Bukti: uji 10 users brutal success=10 fail=0 timeout=0, Code 200: 10, COMPILE-OK.
+Status: Brutal-test Errno 99 LULUS. Siri 4 100k jalan penuh dengan kod baru ini.
 
-## Verdict - v2.0.1 - HA
-- LULUS: 1, 10, 100 concurrent - 100 percent success, 0 fail, 0 timeout.
-- GAGAL: 1000 concurrent - 613/1000 success, 387 fail, 0 timeout. Root cause: HTTPServer request_queue_size = 5, single worker, pintu 5, 387 ditolak di luar.
-- Limit v2.0.1: 100 concurrent. 375 is NOT max. 375 is how many finished in 30s in flawed test with timeout=30s. HA re-run got 613 in 1 blast. 613 is NOT max either. 613 is observed in 1 run, next blast may give 600 or 650, depends on who gets door 5 first. Safe limit is still 100. Safe limit is 100. For 150 students, use staggered download, not same second. v3 must fix: ThreadingHTTPServer + request_queue_size 1024 + client retry.
+### Siri 4 - Keputusan 100k simulasi + brutal (04/12/2026 01:xx MYT)
 
+Sumber: test/brutal/results/v300/report-v300-100000-random-*-siri4.json
+Kaedah: kira semula dari results per-request. Header disemak dan sah: len==100000, recount success/fail/timeout/total_retry/max_retry sama 100% dengan header.
 
-## Next: v2.1.0 then v3.0.0
-- Next: v2.1.0 queue smart - ThreadingHTTPServer + request_queue_size 1024 + client retry. Goal 1000/1000, 0 fail. See docs/PLAN-V2.1.0-V3.md.
-- After v2.1.0 stable: v3.0.0 token + web UI. No quota.
+| Set | Success | Fail | Timeout | Kadar lulus | Verdict |
+|---|---|---|---|---|---|
+| 100k simulasi Siri 4 | 100000 | 0 | 0 | 100% | PASS |
+| 100k brutal Siri 4 | 100000 | 0 | 0 | 100% | PASS |
+| 100k brutal Siri 2/3 (lama) | 57652 | 42348 | 0 | 57.65% | GAGAL |
 
-## v2.1.0 Brutal Test - 02/12/2026 - Port 18440 - LULUS
-- Level 1 same: success 1 fail 0 timeout 0, avg 13ms
-- Level 10 same: success 10 fail 0 timeout 0, avg 86ms
-- Level 100 random: success 100 fail 0 timeout 0, avg 752ms, max 1.05s
-- Level 1000 random: success 1000 fail 0 timeout 0, retry 0, avg 5.54s, max 10.2s, test 10.37s
-- Verdict: LULUS 1000/1000. Banding v2.0.1: 613/387/0. Queue smart + ThreadingHTTPServer + retry jadi.
-- Slow OK, timeout NOT OK, fail NOT OK - semua siap, 0 buang.
-- Production 8440 masih 2.0.1, belum deploy 2.1.0.
+- Simulasi: retry total 43694, max 18. Success p50 0.38s, p90 3.80s, max 35.60s.
+- Brutal: retry total 44125, max 16. Success p50 1.24s, p90 35.68s, max 135.05s.
+- Brutal lambat 3.2x dari simulasi (p50 1.24s vs 0.38s) sebab semua 100k hantar serentak, port habis, retry tunggu port bebas. Itu jangkaan, bukan rosak.
+- Punca baiki sah: dulu 42348 fail semua Errno 99 mati terus. Sekarang 0 fail sebab Errno 99 retry. Server tidak diubah, hanya cara uji dibaiki.
+- 500k / 1M brutal Siri 4 belum jalan lagi. Jangan dakwa PASS 500k / 1M sebelum ulang dengan kod baru ini.
+
+### Siri 4 - Keputusan 100k control (04/12/2026 01:xx MYT)
+
+Sumber: test/brutal/results/v300/report-v300-100000-random-control-siri4.json
+Kaedah: kira semula dari results per-request. Header disemak dan sah: len==100000, recount success/fail/total_retry/max_retry sama 100% dengan header.
+
+| Set | Success | Fail | Timeout | Total retry | Max retry | p50 | p90 | Max |
+|---|---|---|---|---|---|---|---|---|
+| 100k simulasi (OS pilih port) | 100000 | 0 | 0 | 43694 | 18 | 0.38s | 3.80s | 35.60s |
+| 100k brutal (OS pilih port) | 100000 | 0 | 0 | 44125 | 16 | 1.24s | 35.68s | 135.05s |
+| 100k control (kita pilih port round-robin 32768-60999) | 100000 | 0 | 0 | 209870 | 43 | 1.09s | 30.43s | 136.82s |
+
+- Control PASS 100% juga, tapi retry 4.8x lebih dari brutal (209870 vs 44125), max retry 43 vs 16.
+- Punca: round-robin paksa guna semula port yang masih TIME_WAIT. Bila giliran port tu sampai lagi, bind ditolak Address already in use, kena tunggu + cuba semula. OS bila pilih sendiri pandai elak port TIME_WAIT.
+- Source ports used: 23143 distinct, max reuse 11, min reuse 1. Bukan 28232 penuh sebab banyak bind gagal dulu, retry dapat port lain.
+- Kesimpulan: kawal source port tidak hapuskan Errno 99 / TIME_WAIT, dia cuma pindahkan kos dari OS ke kod kita. Untuk ujian CG, brutal (OS pilih port + retry) masih paling jujur dan paling murah. Control berguna sebagai pembuktian bahawa had port ialah had OS, bukan had CG.
+- 500k / 1M control belum jalan lagi. Jangan dakwa PASS 500k / 1M sebelum ulang.
+
+### Siri 4 - Semakan log lepas 300k ujian (04/12/2026 01:xx MYT)
+
+Semakan: tools/cg.py errors + status, sqlite COUNT cg_errors / cg_debug, ls DB.
+Keputusan: No OPEN errors. cg_errors 0, cg_debug 0. DB 484K, tidak melambung.
+Status: CG v3.0.0 OK, 510 files, 70.315 / 200 GB. Latency P50 0.8ms, Waiting 0.
+Maksud: 300k request (100k simulasi + 100k brutal + 100k control) lalu tanpa satu error dalaman CG. Debug 0 sebab debug=false senyap.
+Balloon 8 / 8 workers masa semakan ialah pekerja masih panas lepas ujian, bukan error.
+
+## Siri 4 - 500k + 1M x simulasi / brutal / control - 04/12/2026 - PASS 6-6
+
+- Date: 04/12/2026 02:07 - 03:15 MYT, sequential auto, Terminal 2
+- Total: 4,500,000 requests, success 4,500,000, fail 0, timeout 0
+- 500k simulasi: 407s, retry 205331, max 18 - PASS
+- 500k brutal: 496s, retry 324872, max 25 - PASS
+- 500k control: 535s, retry 1724959, max 72, ports 25045 distinct, reuse max 52 - PASS
+- 1M simulasi: 759s, retry 312288, max 15 - PASS
+- 1M brutal: 859s, retry 654802, max 25 - PASS
+- 1M control: 1019s, retry 3591764, max 75, ports 26338 distinct, reuse max 96 - PASS
+- Post-test: No OPEN errors, CG v3.0.0 OK, DB 510 files 70.315/200 GB, 8/8 workers
+- Note: control retry highest due to source-port reuse, but 0 fail proves queue does not reject, only slows down. ETA 1 hour estimate from v210 no longer applies to v300.

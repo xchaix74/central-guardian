@@ -1,8 +1,0 @@
-ollama_url: http://127.0.0.1:11434
-model: qwen2.5-coder:14b
-fallback_model: qwen2.5-coder:7b
-third_model: deepseek-coder-v2:16b
-keep_alive: 5m
-temperature: 0.1
-backup_dir: backups/
-prompt_file: prompts/cg-rewrite.txt

@@ -32,7 +32,7 @@ CG 2.0.0 rules:
     - Every error is recorded in cg_errors table. No second log file.
 
 Split v2.1.0: thin wrapper only. Logic lives in api_common / api_health / api_search / api_fetch / api_handler.
-No logic stripped: all functions moved 1-to-1, backup at backups/api.py.before-split-v2.1.0.bak.
+No logic removed: all functions moved 1-to-1, backup at backups/api.py.before-split-v2.1.0.bak.
 """
 from __future__ import annotations
 import os

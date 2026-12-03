@@ -86,7 +86,9 @@ def ensure_db():
             c.execute(
                 "CREATE TABLE IF NOT EXISTS cg_errors"
                 "(id INTEGER PRIMARY KEY AUTOINCREMENT, time REAL, tool TEXT, std TEXT, "
-                "level TEXT, message TEXT, status TEXT DEFAULT 'OPEN')"
+                "level TEXT, message TEXT, status TEXT DEFAULT 'OPEN', "
+                "error_code TEXT DEFAULT '', request_id TEXT DEFAULT '', stack TEXT DEFAULT '', "
+                "time_ns INTEGER DEFAULT 0, endpoint TEXT DEFAULT '', method TEXT DEFAULT '', duration_ns INTEGER DEFAULT NULL)"
             )
             c.commit()
         except Exception:
@@ -105,8 +107,8 @@ def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
             return row
         try:
             c.execute(
-                "INSERT INTO cg_errors(time, tool, std, level, message, status) VALUES (?,?,?,?,?,?)",
-                (row["time"], tool, std, level, message, status),
+                "INSERT INTO cg_errors(time, tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (row["time"], tool, std, level, message, status, "", "", "", int(row["time"] * 1000000000), "", "", None),
             )
             c.commit()
         finally:

@@ -47,10 +47,24 @@ td,th{text-align:left;padding:10px;border-bottom:1px solid #222;vertical-align:t
 .pill{padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700}
 .pill.ok{background:#1a2a1e;color:#2ecc71}.pill.bad{background:#2a1a1a;color:#e74c3c}.pill.warn{background:#2a241a;color:#f1c40f}.pill.info{background:#1a2233;color:#5dade2}
 code{background:#222;padding:2px 6px;border-radius:4px;font-size:13px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.badge{background:#181b22;border:1px solid #2a2e3a;border-radius:20px;padding:8px 14px;font-size:13px}
+.badge b{font-size:14px}
+.chart-row{margin:12px 0}
+.chart-label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;color:#c8ccd6}
+.chart-track{height:22px;background:#0f1115;border-radius:11px;overflow:hidden;border:1px solid #2a2e3a}
+.chart-fill{height:100%;background:#2ecc71;border-radius:11px;transition:width .3s}
+.chart-fill.warn{background:#f1c40f}.chart-fill.bad{background:#e74c3c}
 </style></head>
 <body>
-<header><b>central-<i>guardian</i></b><span id="conn">● Connecting…</span></header>
+<header><b>central-<i>guardian</i></b><span><a href="/onboarding" style="color:#2ecc71;font-weight:700">Onboarding</a> &nbsp; <span id="conn">● Connecting…</span></header>
 <div class="wrap">
+  <div class="badges" id="topBadges">
+    <span class="badge">Balloon: <b id="badgeBalloon">--</b></span>
+    <span class="badge">Fair Share: <b id="badgeFair">--</b></span>
+    <span class="badge">Auth: <b id="badgeAuth">--</b></span>
+    <span class="badge">P50 / P90 / P99: <b id="badgeP">--</b></span>
+  </div>
   <div class="tabs">
     <button class="active" data-tab="overview" onclick="showTab('overview',this)">Overview</button>
     <button data-tab="queue" onclick="showTab('queue',this)">Queue</button>
@@ -58,6 +72,9 @@ code{background:#222;padding:2px 6px;border-radius:4px;font-size:13px}
     <button data-tab="health" onclick="showTab('health',this)">Health &amp; Backup</button>
     <button data-tab="errors" onclick="showTab('errors',this)">Errors</button>
     <button data-tab="fetch" onclick="showTab('fetch',this)">Fetch</button>
+    <button data-tab="balloon" onclick="showTab('balloon',this)">Balloon</button>
+    <button data-tab="fairshare" onclick="showTab('fairshare',this)">Fair Share</button>
+    <button data-tab="charts" onclick="showTab('charts',this)">Charts P50 / P90 / P99</button>
   </div>
   <div id="tab-overview" class="tab active">
     <div class="grid-top">
@@ -120,6 +137,24 @@ code{background:#222;padding:2px 6px;border-radius:4px;font-size:13px}
     <textarea id="fetchSpecs" rows="4" placeholder="numpy==2.0.0&#10;torch==2.11.0"></textarea>
     <div class="actions"><button class="primary" onclick="doFetch()">Fetch</button></div>
     <div id="fetchOut" class="muted" style="margin-top:10px"></div>
+  </div>
+  <div id="tab-balloon" class="tab">
+    <h2>Balloon Workers</h2>
+    <p class="muted">Start 1, grow 1 by 1 when queue over 5 for 2s, shrink 1 by 1 after queue empty 30s. Newcomer worker always reserved.</p>
+    <div class="actions"><button class="secondary" onclick="loadBalloon()">Refresh balloon</button></div>
+    <div id="balloonOut" class="muted">Loading balloon status...</div>
+  </div>
+  <div id="tab-fairshare" class="tab">
+    <h2>Fair Share</h2>
+    <p class="muted">Per-client moving limit, round-robin. Small lane 1 to 2 specs jumps ahead, never starves big jobs. Newcomer lane always reserved.</p>
+    <div class="actions"><button class="secondary" onclick="loadFairshare()">Refresh fair share</button></div>
+    <div id="fairshareOut" class="muted">Loading fair share status...</div>
+  </div>
+  <div id="tab-charts" class="tab">
+    <h2>Latency Charts P50 / P90 / P99</h2>
+    <p class="muted">Live request latency from server memory, last 1000 requests. Percentile is real, not average. Average alone hides brutal bimodal delay.</p>
+    <div class="actions"><button class="secondary" onclick="loadMetrics()">Refresh charts</button></div>
+    <div id="metricsOut" class="muted">Loading charts...</div>
   </div>
 </div>
 <script src="./app.js"></script>

@@ -2,12 +2,13 @@
 # Generic dev.sh - build + install + verify any service via DC central.
 # Usage: ./scripts/dev.sh install | status | selftest
 # CG: 1 pool, 1 guardian. Pool is 1 flat folder. DB is light index only.
+# GENERIC RULE: dev.sh knows NOTHING about CG version.
+# Version lives ONLY in Dockerfile ARG CG_VERSION. dev.sh never reads it,
+# never defaults it, never tags the image with it, never passes it as build-arg.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVICE_NAME="${SERVICE_NAME:-central-guardian}"
-CG_VERSION="$(grep -m1 "^ARG CG_VERSION=" "${ROOT}/Dockerfile" | cut -d= -f2)"
-CG_VERSION="${CG_VERSION:-2.1.0}"
-IMAGE_NAME="${IMAGE_NAME:-central-guardian:${CG_VERSION}}"
+IMAGE_NAME="${IMAGE_NAME:-central-guardian}"
 CONTAINER_NAME="${CONTAINER_NAME:-central-guardian}"
 SERVICE_PORT="${SERVICE_PORT:-8440}"
 CG_URL="${CG_URL:-http://127.0.0.1:8440}"
@@ -139,8 +140,9 @@ capture_old_image() {
   fi
 }
 do_build() {
-  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} --build-arg CG_VERSION=${CG_VERSION} -t ${IMAGE_NAME} ${ROOT}"
-  (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" --build-arg CG_VERSION="${CG_VERSION}" -t "${IMAGE_NAME}" .)
+  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} -t ${IMAGE_NAME} ${ROOT}"
+  log "Generic rule: CG_VERSION is NOT passed. Dockerfile decides its own CG_VERSION."
+  (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" -t "${IMAGE_NAME}" .)
   log "Build OK: ${IMAGE_NAME}"
 }
 do_prune() {
@@ -173,11 +175,16 @@ do_port_mapping() {
 do_start() {
   if [ -f "${DC_CENTRAL}" ] && grep -q "^  central-guardian:" "${DC_CENTRAL}"; then
     log "Start via DC central: docker compose up -d central-guardian"
-    (cd "${ROOT}/.." && docker compose up -d central-guardian)
+    if (cd "${ROOT}/.." && docker compose up -d central-guardian); then
+      log "Start OK via DC central."
+      return 0
+    fi
+    warn "DC central start failed, fallback to docker run. CG must not stay down."
   else
     log "DC central has no central-guardian service, starting via docker run."
-    docker run -d --name "${CONTAINER_NAME}" --network ai-network -p 127.0.0.1:${SERVICE_PORT}:8440 -e PORT=8440 -e HOST=0.0.0.0 -e PYTHONUNBUFFERED=1 -v "${ROOT}/../cg-cache/pool:/pool:rw" -v "${ROOT}/db:/app/db" "${IMAGE_NAME}"
   fi
+  log "Start via docker run fallback: port ${SERVICE_PORT} on 0.0.0.0 for LAN."
+  docker run -d --name "${CONTAINER_NAME}" --restart unless-stopped --network ai-network -p ${SERVICE_PORT}:8440 -e PORT=8440 -e HOST=0.0.0.0 -e PYTHONUNBUFFERED=1 -v "${ROOT}/../cg-cache/pool:/pool:rw" -v "${ROOT}/db:/app/db" "${IMAGE_NAME}"
 }
 do_selftest() {
   log "Selftest: waiting for CG to answer ${CG_HEALTH_URL} ..."

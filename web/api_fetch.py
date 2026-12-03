@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """CG API Fetch - cg-queue + fetch worker + queue/errors/backups/fetch-status logic.
-Split from web/api.py v2.0.1, no logic stripped, no logic changed.
+Centralized DB: this file MUST NOT call sqlite3.connect.
+It reads/writes through db_open / db_read from api_common.
 English only in code, comments, logs.
 """
 from __future__ import annotations
 import json
-import sqlite3
 import subprocess
 import threading
 import time
 import uuid
 from pathlib import Path
 import importlib.util as _ilu
-from api_common import ROOT, APP_ROOT, DB_DIR, CG_CFG, FETCH_MAX_WORKERS, FETCH_TIMEOUT, _pool_dir, _db_path, log_error, _record_download, parse_spec
+from api_common import ROOT, APP_ROOT, DB_DIR, CG_CFG, FETCH_MAX_WORKERS, FETCH_TIMEOUT, _pool_dir, _db_path, log_error, _record_download, parse_spec, db_open, db_read
 
 _CG_QUEUE = None
 _CG_QUEUE_TRIED = False
@@ -143,48 +143,33 @@ def _fetch_worker_guarded(job_id, specs):
         _fetch_worker(job_id, specs)
 
 def queue_rows():
-    db = _db_path()
-    if db is None:
-        return []
-    con = sqlite3.connect(str(db))
     try:
+        rows = db_read(
+            "SELECT job_id, specs, status, created_at, started_at, finished_at, owner, waiters, result "
+            "FROM cg_queue ORDER BY created_at DESC LIMIT 50"
+        )
+    except Exception:
+        return []
+    out = []
+    for r in rows:
         try:
-            rows = con.execute(
-                "SELECT job_id, specs, status, created_at, started_at, finished_at, owner, waiters, result "
-                "FROM cg_queue ORDER BY created_at DESC LIMIT 50"
-            ).fetchall()
+            specs = json.loads(r[1] or "[]")
         except Exception:
-            return []
-        out = []
-        for r in rows:
-            try:
-                specs = json.loads(r[1] or "[]")
-            except Exception:
-                specs = []
-            out.append({"job_id": r[0], "specs": specs, "status": r[2],
-                        "created_at": r[3], "started_at": r[4], "finished_at": r[5],
-                        "owner": r[6], "waiters": r[7], "result": r[8]})
-        return out
-    finally:
-        con.close()
+            specs = []
+        out.append({"job_id": r[0], "specs": specs, "status": r[2],
+                    "created_at": r[3], "started_at": r[4], "finished_at": r[5],
+                    "owner": r[6], "waiters": r[7], "result": r[8]})
+    return out
 
 def error_rows():
-    db = _db_path()
-    if db is None:
-        return []
-    con = sqlite3.connect(str(db))
     try:
-        try:
-            rows = con.execute(
-                "SELECT time, tool, std, level, message, status FROM cg_errors "
-                "ORDER BY time DESC LIMIT 50"
-            ).fetchall()
-        except Exception:
-            return []
-        return [{"time": r[0], "tool": r[1], "std": r[2],
-                 "level": r[3], "message": r[4], "status": r[5]} for r in rows]
-    finally:
-        con.close()
+        rows = db_read(
+            "SELECT id, time, tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns FROM cg_errors "
+            "ORDER BY time DESC LIMIT 50"
+        )
+    except Exception:
+        return []
+    return [{"id": r[0], "time": r[1], "tool": r[2], "std": r[3], "level": r[4], "message": r[5], "status": r[6], "error_code": r[7], "request_id": r[8], "stack": r[9], "time_ns": r[10], "endpoint": r[11], "method": r[12], "duration_ns": r[13]} for r in rows]
 
 def backup_rows():
     try:
@@ -255,31 +240,18 @@ if __name__ == "__main__":
 def save_checkpoint(job_id, done, total, status="DOWNLOADING"):
     """Task 5 checkpoint every 1000: BEGIN/COMMIT to DB, so kill mid 10k/100k does not lose done count."""
     try:
-        db = _db_path()
-        if db is None:
-            return
-        con = sqlite3.connect(str(db), timeout=10)
-        try:
+        with db_open("rw") as con:
             con.execute("CREATE TABLE IF NOT EXISTS cg_checkpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT DEFAULT '', done INTEGER DEFAULT 0, total INTEGER DEFAULT 0, time REAL DEFAULT 0, time_ns INTEGER DEFAULT 0, status TEXT DEFAULT '')")
             con.execute("INSERT INTO cg_checkpoints (job_id, done, total, time, time_ns, status) VALUES (?,?,?,?,?,?)", (job_id, int(done), int(total), time.time(), time.time_ns(), status))
-            con.commit()
-        finally:
-            con.close()
     except Exception as e2:
         print(f"[CG-API] save_checkpoint failed: {e2}", flush=True)
 
 def get_last_checkpoint(job_id):
     try:
-        db = _db_path()
-        if db is None:
+        rows = db_read("SELECT job_id, done, total, time, time_ns, status FROM cg_checkpoints WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,))
+        if not rows:
             return None
-        con = sqlite3.connect(str(db))
-        try:
-            r = con.execute("SELECT job_id, done, total, time, time_ns, status FROM cg_checkpoints WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
-            if not r:
-                return None
-            return {"job_id": r[0], "done": r[1], "total": r[2], "time": r[3], "time_ns": r[4], "status": r[5]}
-        finally:
-            con.close()
+        r = rows[0]
+        return {"job_id": r[0], "done": r[1], "total": r[2], "time": r[3], "time_ns": r[4], "status": r[5]}
     except Exception:
         return None
