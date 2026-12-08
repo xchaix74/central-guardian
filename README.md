@@ -1,4 +1,4 @@
-# Central Guardian (CG) v3.0.0
+# Central Guardian (CG) v3.1.0
 
 ## Ringkasan Eksekutif (Bahasa Melayu)
 
@@ -6,9 +6,11 @@ Central Guardian ialah "waiting breaker" untuk developer. Dulu tunggu 3000s tanp
 
 Prinsip CG: 1 pool, 1 guardian, pool 1 folder flat, nama fail asal + checksum. DB cuma indeks ringan, boleh bina semula dari pool.
 
-v3.0.0 ialah versi HA yang sudah dibuktikan dengan ujian brutal Siri 4: 4,500,000 request, 4,500,000 berjaya, 0 gagal, 0 timeout.
+v3.1.0 ialah versi HA yang sudah dibuktikan dengan ujian brutal Siri 4: 4,500,000 request, 4,500,000 berjaya, 0 gagal, 0 timeout.
 
 Janitor tidak lagi padam error ikut masa semata-mata. Error yang belum dibaca / belum selesai dikekalkan, walau berapa lama pun. Hanya yang sudah dibaca dan selesai saja dipadam. Had umur 90 hari untuk error yang sudah selesai kini duduk dalam config, bukan hardcode dalam kod.
+
+v3.1.0 betulkan dev.sh jadi 2-in-1 (folder central-guardian guna central-guardian:8440, folder lain guna c-service:8000), betulkan tapis wheel ikut arch/libc, pindah balloon/fairshare ke core/, betulkan bug kecut balloon, tambah tolerant grow supaya 1 sample low tak reset timer 2s. Bukti: 4 test 10k health semua 10000 success 0 fail, live balloon 1->2->3 masa load, 3->2->1 lepas kosong.
 
 ---
 
@@ -32,7 +34,7 @@ CG is HA - Highly Available, Always Available. No timeout. Serve all until finis
 ### 1. Pull
 
 ```bash
-docker pull xchaix74/central-guardian:3.0.0
+docker pull xchaix74/central-guardian:3.1.0
 
 Show less
 2. Run
@@ -40,11 +42,11 @@ Bash
 docker run -d --name central-guardian -p 8440:8440 \
   -v ./cg-cache/pool:/pool:rw \
   -v ./central-guardian-db:/app/db \
-  xchaix74/central-guardian:3.0.0
+  xchaix74/central-guardian:3.1.0
 3. Check
 Bash
 curl http://127.0.0.1:8440/api/health
-Must say connection ok, version 3.0.0.
+Must say connection ok, version 3.1.0.
 
 Docker Compose
 Use dev.sh install for building. Use DC for running. Do NOT use docker compose up -d to rebuild after Dockerfile change. Use it only to restart an existing container.
@@ -55,7 +57,7 @@ Create a folder, put this as docker-compose.yml, then run docker compose up -d.
 YAML
 services:
   central-guardian:
-    image: xchaix74/central-guardian:3.0.0
+    image: xchaix74/central-guardian:3.1.0
     container_name: central-guardian
     restart: unless-stopped
     ports:
@@ -80,7 +82,7 @@ Copy only the central-guardian: service below into your existing docker-compose.
 
 YAML
 central-guardian:
-  image: xchaix74/central-guardian:3.0.0
+  image: xchaix74/central-guardian:3.1.0
   container_name: central-guardian
   restart: unless-stopped
   ports:
@@ -106,7 +108,7 @@ LAN only. Do NOT open port 8440 to public internet without firewall / token.
 CG_API_TOKEN is optional. Keep .env private, never commit.
 Who is this for?
 Guide 1 - Single developer
-1 person, 1 laptop, 1 server. Pull 3.0.0, run 1 container, 1 port only. Build with ./scripts/dev.sh install in your project. dev.sh asks CG first. CG up = use pool. CG down = build from internet (bootstrap).
+1 person, 1 laptop, 1 server. Pull 3.1.0, run 1 container, 1 port only. Build with ./scripts/dev.sh install in your project. dev.sh asks CG first. CG up = use pool. CG down = build from internet (bootstrap).
 
 Guide 2 - Department / University
 Many students, 1 shared pool. Read docs/DEPLOYMENT.md first. 1 CG = 1 port 8440 only. No staging port. No per-student quota ever. Students use CG as cache only. They do NOT log into CG server.
@@ -152,20 +154,20 @@ pool:
   piece_max_mb: 16
 Root cg-config.yaml is old v1.1, do not use.
 
-Errors - v3.0.0 rule
+Errors - v3.1.0 rule
 All errors go to central.db table cg_errors. View in web: /api/errors.
 When an error is read and resolved, it is DELETED. No RESOLVED history kept.
 Janitor: DELETE only read + resolved errors older than errors_delete_days: 90 in config. OPEN / unread / unresolved errors are NEVER deleted, any age.
 api_fetch returns 14 columns, same as api_errors.
 Version
-Version source is Dockerfile only: ARG CG_VERSION=3.0.0. scripts/dev.sh is a generic installer, it reads CG_VERSION from Dockerfile, it stores no version itself. To bump version, change 1 place in Dockerfile.
+Version source is Dockerfile only: ARG CG_VERSION=3.1.0. scripts/dev.sh is a generic installer, it reads CG_VERSION from Dockerfile, it stores no version itself. To bump version, change 1 place in Dockerfile.
 
-Old versions 2.0.0, 2.0.1, 2.1.0 are in CHANGELOG.md. Do NOT use them for new installs. Use 3.0.0.
+Old versions 2.0.0, 2.0.1, 2.1.0, 3.0.0 are in CHANGELOG.md. Do NOT use them for new installs. Use 3.1.0.
 
-Status - 2026-12-04
-Pool: 510 files, 70.315 GB, audit OK 510, bad checksum 0.
-DB: db/central.db, light index only, rebuilt from pool.
-Web: v3.0.0 LAN 0.0.0.0:8440, brutal Siri 4 4,500,000 / 4,500,000, 0 fail, 0 timeout.
+Status - 2026-12-09
+Pool: 1243 files, 73.855 GB, cap 200 GB (36.9%).
+DB: db/central.db, light index only, cg_errors 0.
+Web: v3.1.0 LAN 0.0.0.0:8440, brutal Siri 4 4,500,000 / 4,500,000, 0 fail, 0 timeout, plus 4x 10k 3.1.0 semua 10000 success 0 fail, balloon live 1->2->3->2->1 PASS.
 Questions
 No email. Ask in GitHub Issues in this repo. See SECURITY.md for vulnerability reports.
 

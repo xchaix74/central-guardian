@@ -244,3 +244,82 @@ Ringkasan eksekutif (BM): v3.0.0 betulkan janitor supaya tidak lagi padam error 
 - Version source is Dockerfile only: ARG CG_VERSION=2.1.0. dev.sh is generic installer, reads CG_VERSION from Dockerfile, no hardcoded version.
 - Config version 2.1.0, Dockerfile 2.1.0, code 2.1.0, tag 2.1.0 - single source, no mismatch.
 - cg-cache cleaned: only pool remains. DB in db/central.db.
+
+## [3.1.0] - 2026-12-09
+
+Ringkasan eksekutif (BM): v3.1.0 betulkan dev.sh jadi 2-in-1, betulkan tapis wheel ikut arch/libc, pindah balloon/fairshare ke core/, betulkan bug kecut balloon, tambah tolerant grow, dan buktikan dengan 4 test 10k + live test balloon 1->2->3->2->1. DB cg_errors bersih 0.
+
+### dev.sh - 2-in-1, auto-detect folder
+
+- Sebelum: dev.sh tulis c-service:8000 walau jalan kat folder central-guardian, kena betulkan manual.
+- Selepas: dev.sh baca nama folder. Kalau folder central-guardian, guna central-guardian:8440. Kalau folder lain, guna c-service:8000.
+- Dry-run tunjuk central-guardian:8440. Backup sebelum ubah ikut SOP.
+- Repo 2-in-1 kekal: central-guardian sendiri + template untuk projek lain.
+
+### Wheel filter - arch / libc
+
+- Fail: tools/cg_fetch_pypi.py
+- Sebelum: tapis wheel ikut nama saja, wheel aarch64 / musl boleh lepas.
+- Selepas: tapis ikut arch + libc. Verified: x86_64 True, aarch64 False, musl False.
+
+### /health alias + dev.sh selftest
+
+- Fail: web/api_handler.py, scripts/dev.sh
+- Sebelum: /health tak jawab, dev.sh selftest panggil /health lama.
+- Selepas: /health alias ke /api/health. dev.sh selftest guna /api/health. Selftest OK.
+
+### cg-log.py - 3.1.0, INTEGER ns, DB-only
+
+- Fail: tools/cg-log.py 1.1 -> 3.1.0
+- Tambah: endpoint, method, error_code, request_id, stack, duration_ns. Timing INTEGER ns saja, tak ada float seconds.
+- Log masuk DB saja, tiada fail jsonl kedua. Test row verified lepas tu padam.
+
+### Balloon / fairshare - pindah ke core/
+
+- Sebelum: balloon + fairshare duduk dalam web/.
+- Selepas: pindah ke core/balloon.py + core/fairshare.py. Fail web/ jadi shim saja.
+- Sebab: balloon + fairshare ialah core operation, bukan web.
+- Dockerfile: tambah COPY core/ /app/core/.
+
+### Balloon - betulkan bug kecut + tolerant grow
+
+- Bug kecut: core/balloon.py anggap queue <= 1 sebagai kosong, api_handler guna active_count-2.
+- Fix kecut: kiraan betul, tak kecut awal.
+- Bug grow live: update() reset _queue_high_since = 0 terus bila 1 sample low. Health habis dalam ms, gap low sekejap antara wave reset timer 2s. Simulasi berturut-turut PASS, live 50 serentak kekal 1.
+- Fix tolerant: tambah _queue_low_since. Kalau queue >= 5, clear low_since. Kalau queue < 5, baru reset high_since kalau low tahan >= 0.5s, bukan 1 sample low terus reset.
+- Backup: core/balloon.py.bak.20261209-before-tolerant
+
+### Rebuild - 2026-12-09
+
+- ./scripts/dev.sh install OK. Build OK. Start via DC central. Selftest OK. Version 3.1.0.
+- Container lama c-service yang salah dah padam. central-guardian kekal sihat di 8440.
+- Pool 73.855 / 200 GB (36.9%), files 1243, DB files 766 masa rebuild terakhir.
+
+### Test - 4x 10k health PASS
+
+- Tool: test/brutal/brutal-test.py, reuse, tak ada fail test berselerak di root.
+- 10k brutal same: 10000 success, 0 fail, 0 timeout.
+- 10k brutal random: 10000 success, 0 fail, 0 timeout.
+- 10k simulasi same: 10000 success, 0 fail, 0 timeout.
+- 10k control same: 10000 success, 0 fail, 0 timeout.
+- Nota penuh dalam docs/BRUTAL-TEST.md.
+
+### Balloon live test - PASS
+
+- Tool: 50 thread serentak hentam /api/health 5s, poll /api/balloon tiap 0.5s, lepas tu poll tiap 5s 35s, lepas tu sleep 30s + curl balloon.
+- Load: t=0.0s 1, t=0.5s 1, t=1.0s 1, t=1.5s 1, t=2.0s 2, t=2.5s 2, t=3.0s 2, t=3.5s 2, t=4.0s 3, t=4.5s 3
+- Shrink: t+5s 3, t+10s 3, t+15s 3, t+20s 3, t+25s 3, t+30s 2, t+35s 2, lepas sleep 30s lagi current 1, last_change 1796752482.600105
+- Maksud: kembang 1 demi 1 (1->2->3), kecut 1 demi 1 tiap 30s (3->2->1). Tak burst, tak drop.
+- Simulasi tolerant host: corak 0.4s high + 0.1s low ulang 3s -> 1->2, lepas kosong 31s -> 1, PASS.
+
+### DB errorlog
+
+- Sebelum: 30 old OPEN rows. Padam ikut izin owner, COUNT balik 0.
+- Lepas live test: COUNT 1 - id 32 NOT_FOUND /api/fetch GET OPEN - dari probe curl GET /api/fetch kita sendiri, bukan dari balloon.
+- Padam: DELETE FROM cg_errors WHERE id=32; COUNT balik 0. Bersih.
+
+### Belum dalam 3.1.0
+
+- Fairshare beban fetch: baru jawab JSON saja, belum tekan beban fetch berasingan.
+- 100k untuk image baru ni: baru 10k saja, 100k pagi tadi tu image lama sebelum fix balloon tolerant.
+- Multi-process worker v3: KIV, bukan dalam 3.1.0.

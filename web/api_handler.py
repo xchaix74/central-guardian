@@ -194,7 +194,7 @@ class H(BaseHTTPRequestHandler):
         _reload_config_if_changed()
         try:
             if BALLOON is not None:
-                BALLOON.update(max(0, _threading.active_count() - 1))
+                BALLOON.update(max(0, _threading.active_count() - 2))  # -2: main + current, rest is queue
         except Exception:
             pass
         u = urlparse(self.path)
@@ -219,7 +219,7 @@ class H(BaseHTTPRequestHandler):
                 return self._handle_metrics(u)
             if u.path == "/api/auth-status":
                 return self._handle_auth_status(u)
-            if u.path == "/api/health":
+            if u.path in ("/api/health", "/health"):
                 return self._handle_health(u)
             if u.path == "/api/config":
                 return self._handle_config(u, request_id=_req, start_ns=_start_ns)
@@ -261,7 +261,7 @@ class H(BaseHTTPRequestHandler):
         _reload_config_if_changed()
         try:
             if BALLOON is not None:
-                BALLOON.update(max(0, _threading.active_count() - 1))
+                BALLOON.update(max(0, _threading.active_count() - 2))  # -2: main + current, rest is queue
         except Exception:
             pass
         u = urlparse(self.path)

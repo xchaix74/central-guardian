@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-cg-log.py - CG error log writer, single place only: central.db cg_errors. (CG 1.1)
+cg-log.py - CG error log writer, single place only: central.db cg_errors. (CG 3.1.0)
 
 Language: English only (code, comments, logs).
-Chat with the owner is Malay, code is English - for GitHub / DockerHub.
+Chat with the owner is Malay, code is English - for 【entity-GitHub¦canonical_name=GitHub】 / DockerHub.
 
 Rules:
     1. Print for user to see + carbon-copy to DB. If DB is down, print only.
@@ -12,6 +12,11 @@ Rules:
     4. One config file only: config/cg-config.yaml. No hardcode.
     5. DO NOT hardcode absolute mounts in PY. Use ROOT + relative paths.
     6. DO NOT create a new DB. If DB is missing / 0-byte, return None, print only.
+    7. Timing is INTEGER ns only. Use time.time_ns(). No float seconds for timing.
+       Column time is kept for backward compatibility only and is derived
+       from time_ns. Column time_ns is the truth.
+    8. log_error accepts error_code, request_id, stack, endpoint, method,
+       duration_ns so API and CLI share one writer. No separate copy needed.
 
 NOTE: Tools in this repo carry their own local log_error() copy on purpose,
 because tools/ is not mounted inside the container. This file is the
@@ -97,9 +102,37 @@ def ensure_db():
     except Exception:
         return None
 
-def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
+def log_error(tool, std="", level="ERROR", message="", status="OPEN", error_code="", request_id="", stack="", endpoint="", method="", duration_ns=None, time_ns=None):
     """Carbon-copy: print for user + write DB. If DB is down, print only. Never crash caller."""
-    row = {"time": time.time(), "tool": tool, "std": std, "level": level, "message": message, "status": status}
+    if time_ns is None:
+        try:
+            time_ns = time.time_ns()
+        except Exception:
+            time_ns = 0
+    try:
+        time_ns = int(time_ns)
+    except Exception:
+        time_ns = 0
+    try:
+        time_sec = time_ns / 1000000000
+    except Exception:
+        time_sec = 0.0
+    if error_code is None:
+        error_code = ""
+    if request_id is None:
+        request_id = ""
+    if stack is None:
+        stack = ""
+    if endpoint is None:
+        endpoint = ""
+    if method is None:
+        method = ""
+    if duration_ns is not None:
+        try:
+            duration_ns = int(duration_ns)
+        except Exception:
+            duration_ns = None
+    row = {"time": time_sec, "time_ns": time_ns, "tool": tool, "std": std, "level": level, "message": message, "status": status, "error_code": error_code, "request_id": request_id, "stack": stack, "endpoint": endpoint, "method": method, "duration_ns": duration_ns}
     try:
         c = ensure_db()
         if c is None:
@@ -108,7 +141,7 @@ def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
         try:
             c.execute(
                 "INSERT INTO cg_errors(time, tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (row["time"], tool, std, level, message, status, "", "", "", int(row["time"] * 1000000000), "", "", None),
+                (row["time"], tool, std, level, message, status, error_code, request_id, stack, time_ns, endpoint, method, duration_ns),
             )
             c.commit()
         finally:
@@ -120,12 +153,16 @@ def log_error(tool, std="", level="ERROR", message="", status="OPEN"):
         print(f"[CG-LOG] DB WRITE FAILED, no fallback file: {e2} | row={row} | {traceback.format_exc()[:500]}", flush=True)
     return row
 
-def log_info(tool, std="", message=""):
+def log_info(tool, std="", message="", error_code="", request_id="", stack="", endpoint="", method="", duration_ns=None, time_ns=None):
     """INFO-level wrapper. Never crash caller."""
     try:
-        return log_error(tool, std, "INFO", message, "INFO")
+        return log_error(tool, std, "INFO", message, "INFO", error_code, request_id, stack, endpoint, method, duration_ns, time_ns)
     except Exception:
-        return {"time": time.time(), "tool": tool, "std": std, "level": "INFO", "message": message, "status": "INFO"}
+        try:
+            fallback_ns = time.time_ns()
+        except Exception:
+            fallback_ns = 0
+        return {"time": fallback_ns / 1000000000, "time_ns": fallback_ns, "tool": tool, "std": std, "level": "INFO", "message": message, "status": "INFO", "error_code": error_code, "request_id": request_id, "stack": stack, "endpoint": endpoint, "method": method, "duration_ns": duration_ns}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -134,6 +171,13 @@ if __name__ == "__main__":
     ap.add_argument("--level", default="ERROR")
     ap.add_argument("--msg", required=True)
     ap.add_argument("--status", default="OPEN")
+    ap.add_argument("--error-code", default="")
+    ap.add_argument("--request-id", default="")
+    ap.add_argument("--stack", default="")
+    ap.add_argument("--endpoint", default="")
+    ap.add_argument("--method", default="")
+    ap.add_argument("--duration-ns", type=int, default=None)
+    ap.add_argument("--time-ns", type=int, default=None)
     a = ap.parse_args()
     print(f"[{a.tool}] {a.level}: {a.msg}", flush=True)
-    log_error(a.tool, a.std, a.level, a.msg, a.status)
+    log_error(a.tool, a.std, a.level, a.msg, a.status, a.error_code, a.request_id, a.stack, a.endpoint, a.method, a.duration_ns, a.time_ns)

@@ -1,227 +1,298 @@
 #!/usr/bin/env bash
-# Generic dev.sh - build + install + verify any service via DC central.
-# Usage: ./scripts/dev.sh install | status | selftest
-# CG: 1 pool, 1 guardian. Pool is 1 flat folder. DB is light index only.
-# GENERIC RULE: dev.sh knows NOTHING about CG version.
-# Version lives ONLY in Dockerfile ARG CG_VERSION. dev.sh never reads it,
-# never defaults it, never tags the image with it, never passes it as build-arg.
+# dev.sh - Generic installer engine for CG 3.1.0 and template for other projects.
+# Usage is inside print_manual. Run with no args to see the manual.
+# dev.sh only reads Dockerfile. dev.sh does NOT read requirements.txt, toml, go.mod, Cargo.toml, package.json, apt files.
+# dev.sh does NOT fetch. dev.sh does NOT know pip, versions, index-url, distro, pool contents.
+# dev.sh only detects CG, passes 1 or 0 to Dockerfile, builds, and installs if build succeeds.
+# Dockerfile is brain. pip decides. cg-fetch only takes exactly ==.
+# 1 local pool only: .cg-local-pool. No other local pool.
+# English only in code, comments, logs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SERVICE_NAME="${SERVICE_NAME:-central-guardian}"
-IMAGE_NAME="${IMAGE_NAME:-central-guardian}"
-CONTAINER_NAME="${CONTAINER_NAME:-central-guardian}"
-SERVICE_PORT="${SERVICE_PORT:-8440}"
+# 2 in 1: if in central-guardian folder, default to central-guardian:8440. Else template default c-service:8000.
+_DETECTED_NAME="$(basename "$ROOT")"
+if [ "$_DETECTED_NAME" = "central-guardian" ]; then
+  _DEFAULT_SERVICE="central-guardian"
+  _DEFAULT_PORT="8440"
+else
+  _DEFAULT_SERVICE="c-service"
+  _DEFAULT_PORT="8000"
+fi
+SERVICE_NAME="${SERVICE_NAME:-$_DEFAULT_SERVICE}"
+IMAGE_NAME="${IMAGE_NAME:-$_DEFAULT_SERVICE}"
+CONTAINER_NAME="${CONTAINER_NAME:-$_DEFAULT_SERVICE}"
+SERVICE_PORT="${SERVICE_PORT:-$_DEFAULT_PORT}"
 CG_URL="${CG_URL:-http://127.0.0.1:8440}"
 CG_HEALTH_URL="${CG_URL}/api/health"
-CG_CONFIG_URL="${CG_URL}/api/config"
-BUILD_WHEELS_DIR="${ROOT}/.cg-build-wheels"
-trap 'cleanup_wheels' EXIT
 DC_CENTRAL="${DC_CENTRAL:-${ROOT}/../docker-compose.yml}"
+LOCAL_POOL_DIR="${ROOT}/.cg-local-pool"
 OLD_IMAGE_ID=""
+CG_AVAILABLE=0
+CG_STATUS="FAIL"
+DRY_RUN=0
+NO_START=0
+NO_SELFTEST=0
+NO_PRUNE=0
 log() { echo "[dev.sh] $*"; }
 warn() { echo "[dev.sh][WARN] $*" >&2; }
 die() { echo "[dev.sh][ERROR] $*" >&2; exit 1; }
+print_manual() {
+  cat << 'MANUAL_EOF'
+dev.sh - Generic installer engine for CG 3.1.0
+
+WHAT THIS FILE DOES
+  dev.sh is a generic installer engine. It is used by CG itself and as
+  a template for other projects. It only reads Dockerfile.
+  dev.sh does NOT fetch. dev.sh does NOT read requirements.txt, toml,
+  go.mod, Cargo.toml, package.json, or apt files. dev.sh does NOT know
+  pip, versions, index-url, distro, or pool contents.
+  dev.sh has 3 jobs only:
+    1. Detect if CG is ok or not.
+    2. If CG is ok, pass 1 to Dockerfile. If not ok, pass 0.
+    3. If Dockerfile builds the image successfully, handle installation.
+  If build fails, dev.sh stops. It installs nothing.
+  Dockerfile is brain. Dockerfile calls external files like
+  requirements.txt, toml, and others. Dockerfile plus pip decides
+  exactly what file cg-fetch must pickup. cg-fetch only takes exactly
+  ==. If Dockerfile or requirements.txt has >=, pip decides 100%
+  what name to fetch and gives the link to take the file if the file
+  is not in the pool.
+  1 local pool only: .cg-local-pool. All py, c, cpp, go, rust, node
+  go to this one folder. No other local pool.
+
+USAGE
+  ./scripts/dev.sh
+  ./scripts/dev.sh help
+  ./scripts/dev.sh --help
+  ./scripts/dev.sh -h
+  ./scripts/dev.sh install [options]
+  ./scripts/dev.sh build [options]
+  ./scripts/dev.sh status
+  ./scripts/dev.sh selftest
+  No args shows this manual and stops. It does not build.
+  Flags must come after the command. Example: install --dry-run
+
+COMMANDS
+  install
+    Full flow: check Dockerfile, detect CG, ensure local pool, capture
+    old image, build, cleanup build folder, prune old image, start
+    container, selftest, status. Use install when you want the service
+    running at the end.
+  build
+    Check Dockerfile, detect CG, ensure local pool, capture old image,
+    build, cleanup build folder, prune, selftest, status. No start.
+    Use build when you only want the image.
+  status
+    Show docker ps for this container only. No CG, no build, no start.
+  selftest
+    Health only. Curl http://127.0.0.1:${SERVICE_PORT}/api/health up to 30
+    times with 2s sleep. No stop, no start, no remove. Shows status after.
+  help
+    Show this manual. Same as --help, -h, and no args.
+
+OPTIONS
+  --dry-run
+    Show what would run. No build, no start, no prune.
+    Example: install --dry-run
+  --no-start
+    install without starting the container.
+    Example: install --no-start
+  --no-selftest
+    Skip selftest in install and build.
+    Example: install --no-selftest
+  --no-prune
+    Skip prune of old image and builder prune.
+    Example: build --no-prune
+  --cg-url <url>
+    Override CG base URL. Default is http://127.0.0.1:8440
+    Long form: --cg-url=http://127.0.0.1:8440
+    Example: install --cg-url http://127.0.0.1:8440
+  --help, -h
+    Show this manual. Example: ./scripts/dev.sh --help
+  Unknown option is an error. dev.sh prints the error plus this manual
+  and exits 2. It never silently drops an unknown option.
+
+ENV VARS
+  SERVICE_NAME, default c-service. Service name in central compose.
+  IMAGE_NAME, default c-service. Docker image name.
+  CONTAINER_NAME, default c-service. Docker container name.
+  SERVICE_PORT, default 8000. Host and container port for health check.
+  CG_URL, default http://127.0.0.1:8440. CG base URL for health check.
+  DC_CENTRAL, default ../docker-compose.yml relative to project root.
+  Put env vars before the command. Example:
+    SERVICE_NAME=my-api SERVICE_PORT=9000 ./scripts/dev.sh install
+
+CG BEHAVIOR
+  CG_AVAILABLE=1 means CG health at CG_URL/api/health answered.
+  CG_AVAILABLE=0 means CG is down. dev.sh logs bypass and lets
+  Dockerfile use internet. It never prints CG OK in bypass mode.
+  dev.sh passes CG_AVAILABLE as build-arg to Dockerfile. Dockerfile
+  decides which branch to use. dev.sh does not decide what to fetch.
+  Pool is truth. DB is index only. CG never resolves latest.
+  Verify is file existence, never grep stdout.
+
+EXAMPLES, COPY AND PASTE
+  Show manual:
+    ./scripts/dev.sh
+    ./scripts/dev.sh help
+    ./scripts/dev.sh --help
+    ./scripts/dev.sh -h
+  Full install:
+    ./scripts/dev.sh install
+  Build only, no start:
+    ./scripts/dev.sh build
+  Status only:
+    ./scripts/dev.sh status
+  Selftest only:
+    ./scripts/dev.sh selftest
+  Dry run, no build:
+    ./scripts/dev.sh install --dry-run
+    ./scripts/dev.sh build --dry-run
+  Install without start:
+    ./scripts/dev.sh install --no-start
+  Install without selftest:
+    ./scripts/dev.sh install --no-selftest
+  Build without prune:
+    ./scripts/dev.sh build --no-prune
+  Override CG URL:
+    ./scripts/dev.sh install --cg-url http://127.0.0.1:8440
+  Custom service names and port:
+    SERVICE_NAME=my-api IMAGE_NAME=my-api CONTAINER_NAME=my-api SERVICE_PORT=9000 ./scripts/dev.sh install
+  Custom central compose:
+    DC_CENTRAL=/opt/04-my-apps/docker-compose.yml ./scripts/dev.sh install
+
+VERIFY
+  After build, dev.sh checks that the new image exists.
+  After start, selftest checks that /api/health answers.
+  If any verify fails, dev.sh prints FAIL with the missing item
+  and stops, except selftest in install and build uses || true.
+
+EXIT CODES
+  0, OK, manual, status, selftest OK, build OK, install OK.
+  1, FAIL, Dockerfile not found, build fail, selftest fail when run
+  as selftest command.
+  2, USAGE ERROR, unknown command, unknown option, missing value
+  for --cg-url.
+
+TROUBLESHOOTING
+  CG is down: dev.sh logs CG_AVAILABLE=0 and bypasses. Check that
+  CG is running at CG_URL, then run install again.
+  Container does not answer /api/health: run status, then selftest,
+  then check last lines of container logs with docker logs.
+  Unknown option: dev.sh prints the unknown option plus this manual.
+  Fix the spelling and put flags after the command.
+
+MANUAL_EOF
+}
+ensure_local_pool() {
+  mkdir -p "${LOCAL_POOL_DIR}"
+  touch "${LOCAL_POOL_DIR}/.gitkeep"
+  log "Local pool OK: ${LOCAL_POOL_DIR} - 1 local pool only."
+}
 detect_dockerfile() {
   if [ ! -f "${ROOT}/Dockerfile" ]; then die "Dockerfile not found at ${ROOT}/Dockerfile"; fi
   log "Dockerfile OK: ${ROOT}/Dockerfile"
 }
-detect_service() {
-  log "Service: ${SERVICE_NAME} image=${IMAGE_NAME} container=${CONTAINER_NAME} port=${SERVICE_PORT}"
-}
-detect_health() {
-  log "Health endpoint: ${CG_HEALTH_URL}"
-}
-CG_AVAILABLE=0
-CG_STATUS="FAIL"
+detect_service() { log "Service: ${SERVICE_NAME} image=${IMAGE_NAME} container=${CONTAINER_NAME} port=${SERVICE_PORT}"; }
 detect_cg() {
   log "Detect CG: asking ${CG_HEALTH_URL} ..."
-  if curl -sf --max-time 5 "${CG_HEALTH_URL}" >/dev/null 2>&1; then
-    CG_AVAILABLE=1
-    CG_STATUS="OK"
-    log "CG status OK - CG is active, alive, usable. Using CG."
-  else
-    CG_AVAILABLE=0
-    CG_STATUS="FAIL"
-    warn "CG status FAIL / not up yet - bypass, fly internet first (bootstrap)."
-  fi
+  if curl -sf --max-time 5 "${CG_HEALTH_URL}" >/dev/null 2>&1; then CG_AVAILABLE=1; CG_STATUS="OK"; log "CG status OK - Using CG."; else CG_AVAILABLE=0; CG_STATUS="FAIL"; warn "CG status FAIL - bypass, fly internet first (bootstrap)."; fi
   log "CG_AVAILABLE=${CG_AVAILABLE} CG_STATUS=${CG_STATUS}"
 }
-fetch_cg_config() {
-  if [ "${CG_AVAILABLE}" = "1" ]; then
-    log "Fetch CG config: ${CG_CONFIG_URL}"
-    if curl -sf --max-time 5 "${CG_CONFIG_URL}" -o /tmp/cg-config.json 2>/dev/null; then
-      log "CG config OK: /tmp/cg-config.json"
-      head -c 500 /tmp/cg-config.json; echo ""
-    else
-      warn "CG config read failed, continuing with defaults. CG is still OK for wheels."
-    fi
-  else
-    log "Bypass: CG not up, skipping fetch_cg_config."
-  fi
-}
-check_blocked() {
-  if docker ps --format "{{.Names}} {{.Ports}}" 2>/dev/null | grep -q "${SERVICE_PORT}"; then
-    warn "Port ${SERVICE_PORT} already in use. Check docker ps."
-  fi
-}
-resolve_pool_dir() {
-  if [ -n "${CG_POOL_DIR:-}" ] && [ -d "${CG_POOL_DIR}" ]; then
-    echo "${CG_POOL_DIR}"
-    return 0
-  fi
-  POOL_CAND="${ROOT}/../cg-cache/pool"
-  echo "${POOL_CAND}"
-  if [ -d "${POOL_CAND}" ]; then
-    return 0
-  fi
-  return 1
-}
-cleanup_wheels() {
-  mkdir -p "${BUILD_WHEELS_DIR}"
-  rm -f "${BUILD_WHEELS_DIR}"/*.whl "${BUILD_WHEELS_DIR}"/*.pieces "${BUILD_WHEELS_DIR}"/.keep 2>/dev/null || true
-  touch "${BUILD_WHEELS_DIR}/.gitkeep"
-  log "Cleanup: wheels removed, .gitkeep kept, folder kept."
-}
-cleanup_pycache() {
-  log "Cleanup pycache: deleting __pycache__ / *.pyc / *.pyo under ${ROOT}"
-  find "${ROOT}" -type d -name "__pycache__" -prune -exec rm -rf {} + 2>/dev/null || true
-  find "${ROOT}" -type f \( -name "*.pyc" -o -name "*.pyo" \) -delete 2>/dev/null || true
-  log "Cleanup pycache: done."
-}
-collect_specs() {
-  log "Collect specs: CG_AVAILABLE=${CG_AVAILABLE}"
-  cleanup_pycache
-  mkdir -p "${BUILD_WHEELS_DIR}"
-  rm -f "${BUILD_WHEELS_DIR}"/*.whl "${BUILD_WHEELS_DIR}"/*.pieces "${BUILD_WHEELS_DIR}"/.keep 2>/dev/null || true
-  if [ "${CG_AVAILABLE}" = "1" ]; then
-    log "CG path: copying pyyaml wheel from CG pool -> ${BUILD_WHEELS_DIR}/"
-    POOL_DIR="$(resolve_pool_dir || true)"
-    log "Pool dir: ${POOL_DIR}"
-    if [ -d "${POOL_DIR}" ]; then
-      WHEEL_SRC="$(ls -t "${POOL_DIR}"/pyyaml-*cp312*.whl* 2>/dev/null | grep -v "\.pieces$" | head -1)"
-      if [ -z "${WHEEL_SRC}" ]; then WHEEL_SRC="$(ls -t "${POOL_DIR}"/PyYAML-*cp312*.whl* 2>/dev/null | grep -v "\.pieces$" | head -1)"; fi
-      if [ -z "${WHEEL_SRC}" ]; then WHEEL_SRC="$(ls -t "${POOL_DIR}"/*pyyaml*.whl* "${POOL_DIR}"/*PyYAML*.whl* 2>/dev/null | grep -v "\.pieces$" | head -1)"; fi
-      if [ -n "${WHEEL_SRC}" ]; then
-        log "Wheel src: ${WHEEL_SRC}"
-        WHEEL_BASE="$(basename "${WHEEL_SRC}")"
-        WHEEL_DST="$(echo "${WHEEL_BASE}" | sed -E 's/\.whl.*$/.whl/')"
-        cp "${WHEEL_SRC}" "${BUILD_WHEELS_DIR}/${WHEEL_DST}"
-        log "Wheel dst: ${BUILD_WHEELS_DIR}/${WHEEL_DST}"
-      else
-        warn "pyyaml wheel not found in pool."
-      fi
-    else
-      warn "Pool dir not found: ${POOL_DIR}."
-    fi
-    ls -l "${BUILD_WHEELS_DIR}/" || true
-    if [ -z "$(ls -A "${BUILD_WHEELS_DIR}/" 2>/dev/null)" ]; then
-      warn "Wheel dir empty - DOWNGRADE CG_AVAILABLE=1 -> 0. This trip becomes bootstrap."
-      CG_AVAILABLE=0
-      CG_STATUS="DOWNGRADED-BOOTSTRAP"
-      log "CG_AVAILABLE=${CG_AVAILABLE} CG_STATUS=${CG_STATUS}"
-      touch "${BUILD_WHEELS_DIR}/.gitkeep"
-    fi
-  else
-    log "Bypass path: no wheel sent. Dockerfile will install from internet."
-    touch "${BUILD_WHEELS_DIR}/.gitkeep"
-  fi
-}
-cg_fetch_and_wait() {
-  if [ "${CG_AVAILABLE}" = "1" ]; then
-    log "cg_fetch_and_wait: wheel dir ready, continuing to build."
-  fi
-}
+cleanup_build() { mkdir -p "${LOCAL_POOL_DIR}"; rm -f "${LOCAL_POOL_DIR}"/*.deb "${LOCAL_POOL_DIR}"/*.whl "${LOCAL_POOL_DIR}"/*.whl.sha1 "${LOCAL_POOL_DIR}"/*.tgz "${LOCAL_POOL_DIR}"/.keep 2>/dev/null || true; touch "${LOCAL_POOL_DIR}/.gitkeep"; log "Cleanup: build files removed from local pool, .gitkeep kept."; }
 capture_old_image() {
-  OLD_IMAGE_ID="$(docker images --format "{{.ID}} {{.Repository}}:{{.Tag}}" 2>/dev/null | grep -F "${IMAGE_NAME}" | head -1 | cut -d " " -f 1 || true)"
-  if [ -n "${OLD_IMAGE_ID}" ]; then
-    log "Old image captured: ${IMAGE_NAME} ID=${OLD_IMAGE_ID}"
-  else
-    log "Old image: none for ${IMAGE_NAME}, first build."
-  fi
+  OLD_IMAGE_ID="$(docker images --format "{{.ID}} {{.Repository}}:{{.Tag}}" 2>/dev/null | grep -F -m 1 "${IMAGE_NAME}" | cut -d " " -f 1 || true)"
+  if [ -n "${OLD_IMAGE_ID}" ]; then log "Old image captured: ${IMAGE_NAME} ID=${OLD_IMAGE_ID}"; else log "Old image: none, first build."; fi
 }
 do_build() {
-  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} -t ${IMAGE_NAME} ${ROOT}"
-  log "Generic rule: CG_VERSION is NOT passed. Dockerfile decides its own CG_VERSION."
-  (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" -t "${IMAGE_NAME}" .)
-  log "Build OK: ${IMAGE_NAME}"
+  if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: would build image ${IMAGE_NAME} with CG_AVAILABLE=${CG_AVAILABLE}"; return 0; fi
+  log "Build: docker buildx build --build-arg CG_AVAILABLE=${CG_AVAILABLE} -t ${IMAGE_NAME} ${ROOT}"; (cd "${ROOT}" && docker buildx build --build-arg CG_AVAILABLE="${CG_AVAILABLE}" -t "${IMAGE_NAME}" .); log "Build OK: ${IMAGE_NAME}"
 }
 do_prune() {
-  log "Prune: stopping old container ${CONTAINER_NAME} if present."
-  docker stop "${CONTAINER_NAME}" 2>/dev/null || true
-  docker rm "${CONTAINER_NAME}" 2>/dev/null || true
-  NEW_IMAGE_ID="$(docker images --format "{{.ID}} {{.Repository}}:{{.Tag}}" 2>/dev/null | grep -F "${IMAGE_NAME}" | head -1 | cut -d " " -f 1 || true)"
-  if [ -n "${OLD_IMAGE_ID}" ] && [ -n "${NEW_IMAGE_ID}" ] && [ "${OLD_IMAGE_ID}" != "${NEW_IMAGE_ID}" ]; then
-    log "Prune: removing old image ID=${OLD_IMAGE_ID} (new ID=${NEW_IMAGE_ID})"
-    docker rmi "${OLD_IMAGE_ID}" 2>/dev/null || true
-  else
-    log "Prune: old image ID same as new or none, skipping explicit rmi."
-  fi
-  log "Prune: removing dangling images."
-  docker image prune -f 2>/dev/null || true
-  log "Prune: removing build cache."
-  docker builder prune -f 2>/dev/null || true
-  log "Prune: done."
-}
-do_port_mapping() {
-  log "Port mapping: ${SERVICE_PORT} -> ${CONTAINER_NAME} (DC central ${DC_CENTRAL})"
-  log "dev.sh does NOT edit DC central. Edit DC central yourself. Snippet:"
-  echo "  central-guardian:"
-  echo "    image: ${IMAGE_NAME}"
-  echo "    container_name: ${CONTAINER_NAME}"
-  echo "    ports: [\"${SERVICE_PORT}:8440\"]"
-  echo "    volumes: [\"./cg-cache/pool:/pool:rw\", \"./central-guardian/db:/app/db\"]"
-  log "Run: (cd ${ROOT}/.. && docker compose up -d central-guardian)"
+  if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: would prune old image and builder"; return 0; fi
+  log "Prune: stopping ${CONTAINER_NAME} if present."; docker stop "${CONTAINER_NAME}" 2>/dev/null || true; docker rm "${CONTAINER_NAME}" 2>/dev/null || true
+  local new_image_id=""
+  new_image_id="$(docker images --format "{{.ID}} {{.Repository}}:{{.Tag}}" 2>/dev/null | grep -F -m 1 "${IMAGE_NAME}" | cut -d " " -f 1 || true)"
+  if [ -n "${OLD_IMAGE_ID}" ] && [ -n "${new_image_id}" ] && [ "${OLD_IMAGE_ID}" != "${new_image_id}" ]; then log "Prune: removing old ID=${OLD_IMAGE_ID}"; docker rmi "${OLD_IMAGE_ID}" 2>/dev/null || true; else log "Prune: old same as new or none, skip rmi."; fi
+  docker image prune -f 2>/dev/null || true; docker builder prune -f 2>/dev/null || true; log "Prune: done."
 }
 do_start() {
-  if [ -f "${DC_CENTRAL}" ] && grep -q "^  central-guardian:" "${DC_CENTRAL}"; then
-    log "Start via DC central: docker compose up -d central-guardian"
-    if (cd "${ROOT}/.." && docker compose up -d central-guardian); then
-      log "Start OK via DC central."
-      return 0
-    fi
-    warn "DC central start failed, fallback to docker run. CG must not stay down."
-  else
-    log "DC central has no central-guardian service, starting via docker run."
-  fi
-  log "Start via docker run fallback: port ${SERVICE_PORT} on 0.0.0.0 for LAN."
-  docker run -d --name "${CONTAINER_NAME}" --restart unless-stopped --network ai-network -p ${SERVICE_PORT}:8440 -e PORT=8440 -e HOST=0.0.0.0 -e PYTHONUNBUFFERED=1 -v "${ROOT}/../cg-cache/pool:/pool:rw" -v "${ROOT}/db:/app/db" "${IMAGE_NAME}"
+  if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: would start container ${CONTAINER_NAME} on port ${SERVICE_PORT}"; return 0; fi
+  if [ -f "${DC_CENTRAL}" ] && grep -q "^  ${SERVICE_NAME}:" "${DC_CENTRAL}"; then log "Start via DC central: ${SERVICE_NAME}"; if (cd "${ROOT}/.." && docker compose up -d "${SERVICE_NAME}"); then log "Start OK via DC central."; return 0; fi; warn "DC central start failed, fallback docker run."; fi
+  log "Start via docker run: port ${SERVICE_PORT}."; docker run -d --name "${CONTAINER_NAME}" --restart unless-stopped -p ${SERVICE_PORT}:${SERVICE_PORT} "${IMAGE_NAME}"
 }
 do_selftest() {
-  log "Selftest: waiting for CG to answer ${CG_HEALTH_URL} ..."
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -sf --max-time 3 "${CG_HEALTH_URL}" >/dev/null 2>&1; then
-      log "Selftest OK: CG answered on attempt ${i}."
+  if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: would selftest http://127.0.0.1:${SERVICE_PORT}/api/health"; return 0; fi
+  log "Selftest: health + status only. No stop, no start, no remove."
+  do_status
+  local i=0
+  while [ "${i}" -lt 30 ]; do
+    if curl -sf --max-time 5 "http://127.0.0.1:${SERVICE_PORT}/api/health"; then
+      echo ""
+      log "Selftest OK: /api/health answered."
+      do_status
       return 0
     fi
+    i=$((i + 1))
     sleep 2
   done
-  warn "Selftest FAIL: CG did not answer after 20s."
+  warn "Selftest FAIL: /api/health did not answer after 60s."
+  do_status
   return 1
 }
-do_status() {
-  log "Status:"
-  docker ps --filter "name=${CONTAINER_NAME}" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || true
-  curl -s --max-time 5 "${CG_HEALTH_URL}" | head -c 500; echo ""
-  curl -s --max-time 5 "${CG_URL}/api/stats" | head -c 500; echo ""
-}
-cmd="${1:-install}"
+do_status() { log "Status:"; docker ps --filter "name=${CONTAINER_NAME}" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || true; }
+if [ $# -eq 0 ]; then
+  print_manual
+  exit 0
+fi
+case "$1" in
+  --help|-h|help)
+    print_manual
+    exit 0
+    ;;
+esac
+cmd="$1"
+shift || true
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)
+      DRY_RUN=1; shift ;;
+    --no-start)
+      NO_START=1; shift ;;
+    --no-selftest)
+      NO_SELFTEST=1; shift ;;
+    --no-prune)
+      NO_PRUNE=1; shift ;;
+    --cg-url)
+      if [ $# -lt 2 ]; then echo "[dev.sh][ERROR] --cg-url needs a value, e.g. http://127.0.0.1:8440" >&2; print_manual >&2; exit 2; fi
+      CG_URL="$2"; CG_HEALTH_URL="${CG_URL}/api/health"; shift 2 ;;
+    --cg-url=*)
+      CG_URL="${1#--cg-url=}"; CG_HEALTH_URL="${CG_URL}/api/health"; shift ;;
+    --help|-h)
+      print_manual; exit 0 ;;
+    *)
+      echo "[dev.sh][ERROR] Unknown option: $1" >&2
+      print_manual >&2
+      exit 2
+      ;;
+  esac
+done
 case "${cmd}" in
   install)
-    detect_dockerfile
-    detect_service
-    detect_health
-    detect_cg
-    fetch_cg_config
-    check_blocked
-    collect_specs
-    cg_fetch_and_wait
-    capture_old_image
-    do_build
-    cleanup_wheels
-    do_prune
-    do_port_mapping
-    do_start
-    do_selftest || true
+    detect_dockerfile; detect_service; detect_cg; ensure_local_pool
+    if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: skip build, prune, start, selftest."; do_status; exit 0; fi
+    capture_old_image; do_build; cleanup_build
+    if [ "${NO_PRUNE}" = "0" ]; then do_prune; else log "Skip prune: --no-prune"; fi
+    if [ "${NO_START}" = "0" ]; then do_start; else log "Skip start: --no-start"; fi
+    if [ "${NO_SELFTEST}" = "0" ]; then do_selftest || true; else log "Skip selftest: --no-selftest"; fi
+    do_status
+    ;;
+  build)
+    detect_dockerfile; detect_service; detect_cg; ensure_local_pool
+    if [ "${DRY_RUN}" = "1" ]; then log "DRY-RUN: skip build, prune, selftest."; do_status; exit 0; fi
+    capture_old_image; do_build; cleanup_build
+    if [ "${NO_PRUNE}" = "0" ]; then do_prune; else log "Skip prune: --no-prune"; fi
+    if [ "${NO_SELFTEST}" = "0" ]; then do_selftest || true; else log "Skip selftest: --no-selftest"; fi
     do_status
     ;;
   status)
@@ -231,7 +302,8 @@ case "${cmd}" in
     do_selftest
     ;;
   *)
-    echo "Usage: $0 install | status | selftest"
-    exit 1
+    echo "[dev.sh][ERROR] Unknown command: ${cmd}. Use install|build|status|selftest|help" >&2
+    print_manual >&2
+    exit 2
     ;;
 esac

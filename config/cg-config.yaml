@@ -1,7 +1,7 @@
-# CG config v3.0.0 merged - SATU fail saja
+# CG config v3.1.0 merged - SATU fail saja
 # Pool baru + bahagian lama yang masih dipakai fetch / api
 cg:
-  version: "3.0.0"
+  version: "3.1.0"
   name: "central-guardian"
 
 http:
@@ -58,8 +58,8 @@ storage:
   data_dir: "db"
   db_path: "db/central.db"
   wheels_dir: '../cg-cache/pool'
-  pip_cache_dir: "db/pip-cache"
-  hf_cache_dir: "db/hf-cache"
+  pip_cache_dir: "../cg-cache/pip-cache"
+  hf_cache_dir: "../cg-cache/hf-cache"
   cap_gb: 200
   blocked_file: "BLOCKED"
 
@@ -82,9 +82,9 @@ custodian_warn:
   action_on_exceed: block_downloads
 
 folders_extra:
-  apt_cache: db/apt-cache
-  datasets: db/datasets
-  quarantine: db/quarantine
+  apt_cache: ../cg-cache/apt-cache
+  datasets: ../cg-cache/datasets
+  quarantine: ../cg-cache/quarantine
 
 scan:
   cron: "0 3 * * 0"
